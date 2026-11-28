@@ -102,6 +102,7 @@ is then validated and hydrated as the given Sequence type or types.
 <?php
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Sequence;
+use const Attributes\Strictify\T_STRING;
 
 $router->get('/say-hello', function (#[Sequence(of: T_STRING)] array $allHellos) {
     foreach ($allHellos as $hello) {
