@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\DI\Invoker;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
@@ -24,6 +25,7 @@ use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
+use TypeError;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -247,3 +249,145 @@ test('Unable to find parameter', function () {
             ],
         ]);
 })->group('di', 'lazyload');
+
+test('Invalid model payload returns 422 with field errors', function () {
+    $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
+        return $post->toDict(useAlias: true);
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects()->is_json_content_type()->andReturn(true);
+    $req
+        ->expects()
+        ->get_json_params()
+        ->andReturn(['ID' => -1, 'post_title' => 'My title']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 422)
+        ->toHaveProperty('message', 'Invalid data')
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                ['field' => 'ID', 'reason' => 'Must be a positive number'],
+                ['field' => 'post_author', 'reason' => 'Field is required'],
+                ['field' => 'post_status', 'reason' => 'Field is required'],
+            ],
+        ]);
+})->group('di', 'validation');
+
+test('Invalid union model payload prefixes field errors with the parameter name', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', function (#[Json] int|Post $post) {
+        return is_int($post) ? $post : $post->toDict(useAlias: true);
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req
+        ->expects()
+        ->get_json_params()
+        ->andReturn(['post_author' => -1, 'post_title' => 'My title']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 422)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                ['field' => 'post.post_author', 'reason' => 'Must be a positive number'],
+                ['field' => 'post.post_status', 'reason' => 'Field is required'],
+            ],
+        ]);
+})->group('di', 'validation', 'lazyload');
+
+test('Hydrates model from body params when the request is not json', function () {
+    $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
+        return $post->toDict(useAlias: true);
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects()->is_json_content_type()->andReturn(false);
+    $req
+        ->expects()
+        ->get_body_params()
+        ->andReturn([
+            'ID' => 10,
+            'post_author' => 1,
+            'post_title' => 'My title',
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('status', 200)
+        ->toHaveProperty('data', [
+            'ID' => 10,
+            'post_author' => 1,
+            'post_title' => 'My title',
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ]);
+})->group('di', 'validation');
+
+test('Non-model class parameter receives the raw payload', function () {
+    $endpoint = new Endpoint('POST', '/raw', fn () => null);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects()->is_json_content_type()->andReturn(true);
+    $req->expects()->get_json_params()->andReturn(['a' => 1]);
+
+    expect(fn () => $endpoint->getInvoker()->call(
+        fn (\ArrayObject $payload) => $payload,
+        ['request' => $req, 'endpoint' => $endpoint],
+    ))
+        ->toThrow(TypeError::class);
+})->group('di', 'validation');
+
+test('Uses the default value when the parameter is missing', function () {
+    $endpoint = new Endpoint('GET', '/default', function (int $page = 5) {
+        return $page;
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn([]);
+    $req->shouldReceive('get_query_params')->andReturn([]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 5);
+})->group('di', 'static');
+
+test('Resolves parameter value via its Alias attribute', function () {
+    $endpoint = new Endpoint('GET', '/alias', function (#[Query, Alias('post_id')] int $postId) {
+        return $postId;
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects()->get_query_params()->andReturn(['post_id' => '10e1']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 100);
+})->group('di', 'options');
+
+test('Coerces built-in scalar types', function () {
+    $endpoint = new Endpoint('GET', '/coerce', function (bool $flag, string $name, float $price) {
+        return [$flag, $name, $price];
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn([]);
+    $req
+        ->shouldReceive()
+        ->get_query_params()
+        ->andReturn(['flag' => 'yes', 'name' => 123, 'price' => '10.5']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [true, '123', 10.5]);
+})->group('di', 'static');
+
+test('Injects non-callable values directly', function () {
+    $endpoint = new Endpoint('GET', '/inject-value', function (#[Inject] string $config) {
+        return $config;
+    });
+    $endpoint->getInvoker()->setInjectables(['config' => 'my-value']);
+    $req = Mockery::mock(WP_REST_Request::class);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 'my-value');
+})->group('di', 'inject');

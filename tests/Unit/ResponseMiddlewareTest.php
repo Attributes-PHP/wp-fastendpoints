@@ -27,6 +27,8 @@ use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 
+use function Attributes\Strictify\validate;
+
 beforeEach(function () {
     Functions\when('__')->returnArg();
     Monkey\setUp();
@@ -153,6 +155,41 @@ test('Retrieves data from to_array function', function () {
             'post_status' => 'draft',
             'post_type' => 'page',
         ]);
+})->group('response', 'middleware');
+
+test('Serializes a model instance returned by the handler', function () {
+    $endpoint = new Endpoint('GET', '/returns/model', function () {
+        return validate([
+            'ID' => 10,
+            'post_author' => 15,
+            'post_title' => 'Hello World',
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ], new Post);
+    });
+    $endpoint->returns(Post::class);
+
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('status', 200)
+        ->toHaveProperty('data', [
+            'ID' => 10,
+            'post_author' => 15,
+            'post_title' => 'Hello World',
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ]);
+})->group('response', 'middleware');
+
+test('Leaves data untouched when the schema is not a model', function () {
+    $endpoint = new Endpoint('GET', '/returns/plain', fn () => ['custom' => 'data']);
+    $endpoint->returns(new \stdClass);
+
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', ['custom' => 'data']);
 })->group('response', 'middleware');
 
 test('Ignores response validation via early return', function (mixed $earlyResponse) {

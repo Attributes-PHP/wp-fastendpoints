@@ -261,8 +261,7 @@ class Invoker
     }
 
     /**
-     * Finds a parameter value in the URL params first, then in the query
-     * params, then in both merged together.
+     * Finds a parameter value in the URL params first, then in the query params.
      *
      * @param  array<string>  $keys
      * @return array{found: bool, value: mixed}
@@ -280,14 +279,6 @@ class Invoker
             $queryParams ??= $request->get_query_params();
             if (array_key_exists($key, $queryParams)) {
                 return ['found' => true, 'value' => $queryParams[$key]];
-            }
-        }
-
-        $urlParams ??= $request->get_url_params();
-        $queryParams ??= $request->get_query_params();
-        foreach ($keys as $key) {
-            if (array_key_exists($key, $urlParams + $queryParams)) {
-                return ['found' => true, 'value' => ($urlParams + $queryParams)[$key]];
             }
         }
 
