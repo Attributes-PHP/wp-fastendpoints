@@ -96,29 +96,31 @@ class HelloWorld {
 Unfortunately, PHP doesn't provide a way to properly type-hint array's. Dictionaries aren't an issue because custom classes
 can be used, but for sequenced arrays is a bit more tricky.
 
-To solve this issue, WP-FastEndpoints assumes that any [*ArrayObject*](https://www.php.net/manual/en/class.arrayobject.php)
-child class should be considered a *typed-hint* array. However, to actually type-hint that array a property name `$type`
-with a type-hint needs to be specified in the class. Otherwise, an array of `mixed` is assumed.
+To solve this issue, create a model with a `#[Sequence(...)]` property and use it as the type-hint. Each array element
+is then validated and hydrated as the given type.
 
 ```php
 <?php
-class HelloArr extends ArrayObject {
-    public Hello $type;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Sequence;
+
+class HelloArr extends BaseModel {
+    #[Sequence(Hello::class)]
+    public array $allHellos;
 }
 
-$router->get('/say-hello', function (HelloArr $allHellos) {
-    foreach ($allHellos as $hello) {
-        echo "Hello $hello->name!";   
+$router->get('/say-hello', function (HelloArr $helloArr) {
+    foreach ($helloArr->allHellos as $hello) {
+        echo "Hello $hello->name!";
     }
 });
 ```
 
 !!! tip
-    [attributes-php/validation](https://packagist.org/packages/Attributes-PHP/validation) provides some typed-arrays,
-    like: 1) [*BoolArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/BoolArr.php),
-    2) [*IntArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/IntArr.php),
-    3) [*StrArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/StrArr.php) and
-    [others](https://github.com/Attributes-PHP/validation/tree/main/src/Types).
+    [attributes-php/strictify](https://packagist.org/packages/Attributes-PHP/strictify) provides typed-array attributes,
+    like: 1) [*Sequence*](https://github.com/Attributes-PHP/strictify/blob/main/src/Fields/Sequence.php) and
+    2) [*Dict*](https://github.com/Attributes-PHP/strictify/blob/main/src/Fields/Dict.php), plus scalar types such as
+    `int`, `string`, `bool` or nested models.
 
 ### Special classes
 

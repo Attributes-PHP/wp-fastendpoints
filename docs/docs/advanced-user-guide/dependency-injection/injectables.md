@@ -7,7 +7,6 @@ This is where *injectables* can be useful.
 
 ```php
 <?php
-use Attributes\Validation\Validatable;
 use Attributes\Wp\FastEndpoints\Options\Inject;
 
 $router->inject('user', function (): WP_User {

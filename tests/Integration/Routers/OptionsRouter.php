@@ -10,8 +10,7 @@
 
 declare(strict_types=1);
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
+use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\Options\Any;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
@@ -29,12 +28,16 @@ $router->get('default/(?P<urlParam>[\d]+)', function (int $urlParam, int $queryP
     return [
         'urlParam' => $urlParam,
         'queryParam' => $queryParam,
-        'post' => $post->serialize(),
+        'post' => $post->toDict(useAlias: true),
     ];
 });
 
-$router->get('query', #[AliasGenerator('snake')]
-function (#[Query] int $postId, #[Query] array $allPosts = []): array {
+$router->get('query', function (
+    #[Query, Alias('post_id')]
+    int $postId,
+    #[Query, Alias('all_posts')]
+    array $allPosts = [],
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
@@ -49,21 +52,28 @@ $router->get('json', function (#[Json, Alias('post_id')] int $id): int {
     return $id;
 });
 
-$router->get('body', #[AliasGenerator('camel')]
-function (#[Body, Alias('post_id')] int $postId): int {
+$router->get('body', function (#[Body, Alias('post_id')] int $postId): int {
     return $postId;
 });
 
-$router->get('header', #[AliasGenerator('snake')]
-function (#[Header] int $postId, #[Header] array $allPosts = []): array {
+$router->get('header', function (
+    #[Header, Alias('post_id')]
+    int $postId,
+    #[Header, Alias('all_posts')]
+    array $allPosts = [],
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
     ];
 });
 
-$router->get('cookie', #[AliasGenerator('snake')]
-function (#[Cookie] int $postId, #[Cookie] array $allPosts = []): array {
+$router->get('cookie', function (
+    #[Cookie, Alias('post_id')]
+    int $postId,
+    #[Cookie, Alias('all_posts')]
+    array $allPosts = [],
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
@@ -74,8 +84,7 @@ $router->post('file', function (#[File] array $my_file) {
     return $my_file;
 });
 
-$router->post('any', #[AliasGenerator('snake')]
-function (#[Any] int $postId): int {
+$router->post('any', function (#[Any, Alias('post_id')] int $postId): int {
     return $postId;
 });
 
