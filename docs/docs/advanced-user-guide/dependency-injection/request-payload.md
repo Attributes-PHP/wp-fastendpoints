@@ -93,25 +93,19 @@ class HelloWorld {
 
 #### How to type-hint arrays?
 
-Unfortunately, PHP doesn't provide a way to properly type-hint array's. Dictionaries aren't an issue because custom classes
-can be used, but for sequenced arrays is a bit more tricky.
+Unfortunately, PHP doesn't provide a way to properly type-hint array's.
 
-To solve this issue, create a model with a `#[Sequence(...)]` property and use it as the type-hint. Each array element
-is then validated and hydrated as the given type.
+To solve this issue, just add `#[Sequence(...)]` attribute to an array property. Each array element
+is then validated and hydrated as the given Sequence type or types.
 
 ```php
 <?php
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Sequence;
 
-class HelloArr extends BaseModel {
-    #[Sequence(Hello::class)]
-    public array $allHellos;
-}
-
-$router->get('/say-hello', function (HelloArr $helloArr) {
-    foreach ($helloArr->allHellos as $hello) {
-        echo "Hello $hello->name!";
+$router->get('/say-hello', function (#[Sequence(of: T_STRING)] array $allHellos) {
+    foreach ($allHellos as $hello) {
+        echo "Hello $hello!";
     }
 });
 ```
