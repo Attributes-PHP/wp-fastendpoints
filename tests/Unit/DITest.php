@@ -380,6 +380,22 @@ test('Coerces built-in scalar types', function () {
         ->toHaveProperty('data', [true, '123', 10.5]);
 })->group('di', 'static');
 
+test('Passes through null and mixed values without coercion', function () {
+    $endpoint = new Endpoint('GET', '/passthrough', function (?int $maybe, mixed $anything) {
+        return [$maybe, $anything];
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn([]);
+    $req
+        ->shouldReceive()
+        ->get_query_params()
+        ->andReturn(['maybe' => null, 'anything' => 'raw']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [null, 'raw']);
+})->group('di', 'static');
+
 test('Injects non-callable values directly', function () {
     $endpoint = new Endpoint('GET', '/inject-value', function (#[Inject] string $config) {
         return $config;
