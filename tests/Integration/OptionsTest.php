@@ -68,9 +68,11 @@ test('Default option', function (bool $isJson) {
             'urlParam' => 10,
             'queryParam' => 11,
             'post' => [
+                'ID' => 10,
                 'post_author' => 15,
                 'post_title' => 'My title',
                 'post_status' => 'publish',
+                'post_type' => 'post',
             ],
         ]);
 })
