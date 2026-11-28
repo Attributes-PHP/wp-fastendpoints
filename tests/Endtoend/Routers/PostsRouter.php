@@ -29,7 +29,7 @@ $router
     ->put('(?P<ID>[\d]+)', function (int|float $ID, Post $post, WP_REST_Response $response) {
         $response->set_status(204);
         $post->id = $ID;
-        $error = wp_update_post($post->serialize(), true);
+        $error = wp_update_post($post->toDict(useAlias: true), true);
 
         return is_wp_error($error) ? $error : get_post($post->id);
     })

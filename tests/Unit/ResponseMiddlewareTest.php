@@ -12,17 +12,12 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
-use Attributes\Serialization\Exceptions\SerializeException;
-use Attributes\Serialization\Serializable;
-use Attributes\Serialization\Serializer;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Sequence;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
-use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
-use Attributes\Wp\FastEndpoints\Tests\Models\PostsArr;
-use Attributes\Wp\FastEndpoints\Tests\Models\Status;
-use Attributes\Wp\FastEndpoints\Tests\Models\Type;
 use Brain\Monkey;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
@@ -87,8 +82,9 @@ test('Retrieves multiple posts', function () {
 
         return ['posts' => $allPosts];
     });
-    $endpoint->returns(new class {
-        public PostsArr $posts;
+    $endpoint->returns(new class extends BaseModel {
+        #[Sequence(Post::class)]
+        public array $posts;
     });
 
     $req = Mockery::mock(WP_REST_Request::class);
@@ -138,9 +134,9 @@ test('Retrieves data from to_array function', function () {
         };
         $newPost->id = 0;
         $newPost->postAuthor = 0;
-        $newPost->postType = Type::POST;
+        $newPost->postType = 'post';
         $newPost->postTitle = 'Title';
-        $newPost->postStatus = Status::PRIVATE;
+        $newPost->postStatus = 'private';
 
         return $newPost;
     });
@@ -186,10 +182,9 @@ test('Ignores response validation via hook', function (mixed $earlyResponse) {
     $req = Mockery::mock(WP_REST_Request::class);
     $res = Mockery::mock(WP_REST_Response::class);
     $res->expects()->get_data()->andReturn([1, 2, 3, 4]);
-    $serializer = new Serializer;
 
     $responseMiddleware = new ResponseMiddleware(Post::class);
-    $result = $responseMiddleware->onResponse($req, $res, $serializer);
+    $result = $responseMiddleware->onResponse($req, $res);
     expect($result)->toBe($earlyResponse);
 })
     ->with(['response', 'error'])
@@ -214,29 +209,25 @@ test('Invalid response data', function (mixed $invalidData) {
     ->with([true, false, null, 'yup', [['ID' => 10]], 'datetime'])
     ->group('response', 'middleware');
 
-test('Unable to serialise', function () {
+test('Response data not matching the schema', function () {
     Filters\expectApplied('fastendpoints_response_data')->andReturnFirstArg();
+    Filters\expectApplied('fastendpoints_response_error')->once()->andReturnFirstArg();
     $req = Mockery::mock(WP_REST_Request::class);
     $res = Mockery::mock(WP_REST_Response::class);
-    $res->expects()->get_data()->andReturn(new Post);
-    $serializer = Mockery::mock(Serializable::class);
-    $serializer->shouldReceive('serialize')->andThrow(new SerializeException('reason'));
+    $res->expects()->get_data()->andReturn(['ID' => 10]);
 
     $responseMiddleware = new ResponseMiddleware(Post::class);
-    $result = $responseMiddleware->onResponse($req, $res, $serializer);
+    $result = $responseMiddleware->onResponse($req, $res);
     expect($result)
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('code', 500)
-        ->toHaveProperty('message', 'Unable to serialize response due to reason');
-})->group('response', 'middleware');
-
-test('Caches validator', function () {
-    $responseMiddleware = new ResponseMiddleware(Post::class);
-    expect(Helpers::getNonPublicClassProperty($responseMiddleware, 'validator'))->toBeNull();
-
-    $validator = Helpers::invokeNonPublicClassMethod($responseMiddleware, 'getValidator');
-    expect(Helpers::getNonPublicClassProperty($responseMiddleware, 'validator'))->toBe($validator);
-
-    $secondValidator = Helpers::invokeNonPublicClassMethod($responseMiddleware, 'getValidator');
-    expect($secondValidator)->toBe($validator);
+        ->toHaveProperty('message', 'Invalid response')
+        ->and($result->data['status'])
+        ->toBe(500)
+        ->and($result->data['errors'])
+        ->toBe([
+            ['field' => 'post_author', 'reason' => 'Field is required'],
+            ['field' => 'post_title', 'reason' => 'Field is required'],
+            ['field' => 'post_status', 'reason' => 'Field is required'],
+        ]);
 })->group('response', 'middleware');

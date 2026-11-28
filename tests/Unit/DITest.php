@@ -12,13 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
-use Attributes\Serialization\Serializable;
-use Attributes\Validation\Validatable;
-use Attributes\Wp\FastEndpoints\DI\InjectParameterResolver;
 use Attributes\Wp\FastEndpoints\DI\Invoker;
-use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
-use Attributes\Wp\FastEndpoints\DI\StaticParameterResolver;
-use Attributes\Wp\FastEndpoints\DI\ValidationParameterResolver;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Options\Header;
@@ -30,7 +24,6 @@ use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
-use ReflectionFunction;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -45,22 +38,12 @@ afterEach(function () {
 
 // Inject parameter resolver
 
-mutates(
-    InjectParameterResolver::class,
-    Invoker::class,
-    LazyLoadParameters::class,
-    StaticParameterResolver::class,
-    ValidationParameterResolver::class,
-);
+mutates(Invoker::class);
 
 test('Inject dependencies', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
         #[Inject]
         string $user,
-        #[Inject]
-        Validatable $validator,
-        #[Inject]
-        Serializable $serializer,
     ) {
         return $user;
     });
@@ -184,7 +167,7 @@ test('Validates dependencies', function () {
     $endpoint = new Endpoint('POST', '/validation/(?P<id>[\\d]+)', function (int $id, Post $post, $anyValue) {
         return [
             'id' => $id,
-            'post' => $post->serialize(),
+            'post' => $post->toDict(useAlias: true),
             'anyValue' => $anyValue,
         ];
     });
@@ -209,9 +192,11 @@ test('Validates dependencies', function () {
         ->toHaveProperty('data', [
             'id' => 15,
             'post' => [
+                'ID' => 10,
                 'post_author' => 1,
                 'post_title' => 'My title',
                 'post_status' => 'publish',
+                'post_type' => 'post',
             ],
             'anyValue' => 'My value',
         ]);
@@ -223,7 +208,7 @@ test('Load parameters from respective options', function (int|array $post) {
     $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] array $userIds, #[Json] int|Post $post) {
         return [
             'userIds' => $userIds,
-            'post' => is_int($post) ? $post : $post->serialize(useValidation: true),
+            'post' => is_int($post) ? $post : $post->toDict(useAlias: true),
         ];
     });
     $req = Mockery::mock(WP_REST_Request::class);
@@ -261,30 +246,4 @@ test('Unable to find parameter', function () {
                 ['field' => 'missing', 'reason' => 'Missing required argument \'missing\''],
             ],
         ]);
-})->group('di', 'lazyload');
-
-test('Preserves last accessed index - offsetExists', function () {
-    $reflection = new ReflectionFunction(fn () => true);
-    $req = Mockery::mock(WP_REST_Request::class);
-    $lazyLoadParameters = new LazyLoadParameters($reflection, $req, []);
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBeNull();
-
-    $lazyLoadParameters[2] ?? null;
-
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBe(2);
-})->group('di', 'lazyload');
-
-test('Preserves last accessed index - offsetGet', function () {
-    $reflection = new ReflectionFunction(fn () => true);
-    $req = Mockery::mock(WP_REST_Request::class);
-    $lazyLoadParameters = new LazyLoadParameters($reflection, $req, [3 => 'Hello']);
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBeNull();
-
-    $lazyLoadParameters[3];
-
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBe(3);
 })->group('di', 'lazyload');

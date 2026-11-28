@@ -2,47 +2,34 @@
 
 namespace Attributes\Wp\FastEndpoints\Tests\Models;
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
-use Attributes\Options\Ignore;
-use Attributes\Serialization\SerializableTrait;
-use Attributes\Validation\Types\ArrayOf;
-use Respect\Validation\Rules;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\In;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\ModelConfigs;
 
-enum Status: string
+#[ModelConfigs(aliasGenerator: 'snake', strict: false)]
+class Post extends BaseModel
 {
-    case PUBLISH = 'publish';
-    case DRAFT = 'draft';
-    case PRIVATE = 'private';
-}
+    #[Alias('ID'), Positive]
+    public ?int $id = null;
 
-enum Type: string
-{
-    case PAGE = 'page';
-    case POST = 'post';
-}
-
-#[AliasGenerator('snake')]
-class Post
-{
-    use SerializableTrait;
-
-    #[Ignore(serialization: false), Alias('ID')]
-    #[Rules\Positive]
-    public int $id;
-
-    #[Rules\Positive]
+    #[Positive]
     public int $postAuthor;
 
     public string $postTitle;
 
-    public Status $postStatus;
+    #[In('publish', 'draft', 'private')]
+    public string $postStatus;
 
-    #[Ignore(serialization: false)]
-    public Type $postType;
-}
+    #[In('page', 'post')]
+    public ?string $postType = null;
 
-class PostsArr extends ArrayOf
-{
-    private Post $type;
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false): array
+    {
+        return array_filter(
+            parent::toDict($includeSensitive, $useAlias),
+            static fn (mixed $value): bool => $value !== null,
+        );
+    }
 }

@@ -19,7 +19,7 @@ into another router with a namespace and version `my-plugin/v1`
 
 ## Define the shape of the data
 
-Each endpoint might require different types of data. Thanks to [Attributes-PHP/validation](https://github.com/Attributes-PHP/validation)
+Each endpoint might require different types of data. Thanks to [attributes-php/strictify](https://github.com/Attributes-PHP/strictify)
 we can simply create our own PHP classes with the shape of the data we need and use them to validate our request payload
 via type-hinting 🤯
 
@@ -27,35 +27,28 @@ via type-hinting 🤯
 <?php
 namespace MyPlugin\Api\Models;
 
-use Attributes\Options\AliasGenerator;
-use Attributes\Serialization\SerializableTrait;
-use Respect\Validation\Rules;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Constraints\In;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\ModelConfigs;
 
-enum Status: string
+#[ModelConfigs(aliasGenerator: 'snake')] /* (1) */
+class Post extends BaseModel /* (2) */
 {
-    case PUBLISH = 'publish';
-    case DRAFT = 'draft';
-    case PRIVATE = 'private';
-}
-
-#[AliasGenerator('snake')] /* (1) */
-class Post
-{
-    use SerializableTrait; /* (2) */
-
-    #[Rules\Positive] /* (3) */
+    #[Positive] /* (3) */
     public int $ID;
-    #[Rules\Positive]
+    #[Positive]
     public int $postAuthor;
     public string $postTitle;
-    public Status $postStatus;
+    #[In('publish', 'draft', 'private')]
+    public string $postStatus;
 }
 ```
 
 1. Allows looking up for *snake* case properties e.g. post_author.
-   More options at [Attributes-PHP/options »](https://github.com/Attributes-PHP/options)
-2. Allow us to convert this instance into a dictionary via `$instance->serialize()`
-3. Supports any [Respect Validation](https://respect-validation.readthedocs.io/en/2.4/) rules
+   More options at [attributes-php/strictify »](https://github.com/Attributes-PHP/strictify)
+2. Allow us to convert this instance into a dictionary via `$instance->toDict(useAlias: true)`
+3. Supports any [strictify constraint](https://github.com/Attributes-PHP/strictify/tree/main/src/Fields/Constraints)
 
 ## Create a post
 
@@ -67,7 +60,7 @@ use MyPlugin\Api\Models\Post;
 
 $router->post('/', function (Post /* (1) */ $post, WP_REST_Response /* (2) */ $response) {
     $response->set_status(201);
-    $payload = $post->serialize();
+    $payload = $post->toDict(useAlias: true);
 
     return wp_insert_post($payload, true);
 })
@@ -97,31 +90,29 @@ A great thing of dependency injection is that you only type what you need. And i
 ```php title="Api/Routers/Posts.php"
 <?php
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
-use Respect\Validation\Rules;
 use MyPlugin\Api\Models\Post;
 
-$router->get('(?P<ID>[\d]+)', function (#[Rules\Positive] /* (1) */ int $ID) {
+$router->get('(?P<ID>[\d]+)', function (int $ID) {
     $post = get_post($ID);
 
-    return $post ?: new WpError(404, 'Post not found'); /* (2) */
+    return $post ?: new WpError(404, 'Post not found'); /* (1) */
 })
     ->returns(Post::class)
     ->hasCap('read');
 ```
 
-1. Yes, endpoint arguments do support any [Respect Validation](https://respect-validation.readthedocs.io/en/2.4/) rules
-2. [WpError](https://github.com/Attributes-PHP/wp-fastendpoints/blob/main/src/Helpers/WpError.php) is simply a subclass
+1. [WpError](https://github.com/Attributes-PHP/wp-fastendpoints/blob/main/src/Helpers/WpError.php) is simply a subclass
    of WP_Error which automatically set's the HTTP status code on the response data as well
 
 When a request is received, the following happens:
 
 1. First, we ensure the user has the [_read_](https://wordpress.org/documentation/article/roles-and-capabilities/#read) capability
-2. Second, we ensure that the ID parameter is a valid positive integer. By default, built-in type-hints lookup for
+2. Second, the ID parameter is coerced to an integer. By default, built-in type-hints lookup for
    the data in the following order: 1) [*get_url_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_url_params/)
    and then 2) [*get_query_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_query_params/)
 3. Lastly, if neither WP_Error or WP_REST_Response is returned by the handler, the `returns(Post::class)` will ensure
    that the response sent to the client will only contain the fields specified in the `MyPlugin\Api\Models\Post` class. You
-   could also ignore some fields via `Attributes\Options\Ignore` attribute from [Attributes-PHP/options](https://github.com/Attributes-PHP/options)
+   could also hide some fields via the `Attributes\Strictify\Fields\Sensitive` attribute from [attributes-php/strictify](https://github.com/Attributes-PHP/strictify)
 
 ## Delete a post
 
@@ -131,10 +122,9 @@ case a blog post.
 ```php title="Api/Routers/Posts.php"
 <?php
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
-use Respect\Validation\Rules;
 use MyPlugin\Api\Models\Post;
 
-$router->delete('(?P<ID>[\d]+)', function (#[Rules\Positive] int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
@@ -155,19 +145,18 @@ declare(strict_types=1);
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Router;
 use MyPlugin\Api\Models\Post;
-use Respect\Validation\Rules;
 
 $router = new Router('posts');
 
 $router->post('/', function (Post $post, WP_REST_Response $response) {
     $response->set_status(201);
-    $payload = $post->serialize();
+    $payload = $post->toDict(useAlias: true);
 
     return wp_insert_post($payload, true);
 })
     ->hasCap('publish_posts');
 
-$router->get('(?P<ID>[\d]+)', function (#[Rules\Positive] int $ID) {
+$router->get('(?P<ID>[\d]+)', function (int $ID) {
     $post = get_post($ID);
 
     return $post ?: new WpError(404, 'Post not found');
@@ -175,7 +164,7 @@ $router->get('(?P<ID>[\d]+)', function (#[Rules\Positive] int $ID) {
     ->returns(Post::class)
     ->hasCap('read');
 
-$router->delete('(?P<ID>[\d]+)', function (#[Rules\Positive] int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
