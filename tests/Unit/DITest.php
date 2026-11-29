@@ -13,6 +13,7 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraint;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\DI\Invoker;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
@@ -50,6 +51,20 @@ mutates(
     Invoker::class,
     LazyLoadParameters::class,
 );
+
+#[\Attribute(\Attribute::TARGET_PARAMETER)]
+class AlwaysFailsConstraint implements Constraint
+{
+    public function validate(mixed $value): bool
+    {
+        return false;
+    }
+
+    public function message(): string
+    {
+        return 'Always fails';
+    }
+}
 
 test('Inject dependencies', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
@@ -439,7 +454,11 @@ test('LazyLoadParameters resolves parameters on demand and caches them', functio
         ->and($lazy['id'])
         ->toBe(10)
         ->and($lazy['id'])
-        ->toBe(10);
+        ->toBe(10)
+        ->and($lazy['missing'])
+        ->toBeNull()
+        ->and($lazy[0])
+        ->toBeNull();
 })->group('di', 'lazyload');
 
 test('Injected model parameter is hydrated through strictify call', function () {
@@ -469,6 +488,37 @@ test('Injected model parameter is hydrated through strictify call', function () 
             'post_type' => 'post',
         ]);
 })->group('di', 'inject');
+
+test('Injected model parameter that is not a model fails hydration', function () {
+    $endpoint = new Endpoint('GET', '/inject-not-model', function (#[Inject] Post $post) {
+        return $post->toDict(useAlias: true);
+    });
+    $endpoint->getInvoker()->setInjectables(['post' => 'not-a-model']);
+    $req = Mockery::mock(WP_REST_Request::class);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 422);
+})->group('di', 'inject');
+
+test('Custom Constraint interface attributes are enforced on parameters', function () {
+    $endpoint = new Endpoint('GET', '/custom-constraint', function (#[AlwaysFailsConstraint] int $id) {
+        return $id;
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn(['id' => 10]);
+    $req->shouldReceive('get_query_params')->andReturn([]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 422)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                ['field' => 'id', 'reason' => 'Always fails'],
+            ],
+        ]);
+})->group('di', 'validation');
 
 test('LazyLoadParameters is read-only', function () {
     $endpoint = new Endpoint('GET', '/lazy', fn () => null);
