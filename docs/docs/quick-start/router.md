@@ -28,9 +28,15 @@ via type-hinting 🤯
 namespace MyPlugin\Api\Models;
 
 use Attributes\Strictify\BaseModel;
-use Attributes\Strictify\Fields\Constraints\In;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Strictify\ModelConfigs;
+
+enum Status: string
+{
+    case PUBLISH = 'publish';
+    case DRAFT = 'draft';
+    case PRIVATE = 'private';
+}
 
 #[ModelConfigs(aliasGenerator: 'snake')] /* (1) */
 class Post extends BaseModel /* (2) */
@@ -40,8 +46,7 @@ class Post extends BaseModel /* (2) */
     #[Positive]
     public int $postAuthor;
     public string $postTitle;
-    #[In('publish', 'draft', 'private')]
-    public string $postStatus;
+    public Status $postStatus; /* (4) */
 }
 ```
 
@@ -49,6 +54,8 @@ class Post extends BaseModel /* (2) */
    More options at [attributes-php/strictify »](https://github.com/Attributes-PHP/strictify)
 2. Allow us to convert this instance into a dictionary via `$instance->toDict(useAlias: true)`
 3. Supports any [strictify constraint](https://github.com/Attributes-PHP/strictify/tree/main/src/Fields/Constraints)
+4. Enum-typed properties coerce the backing value (e.g. `'publish'`) to the matching case and reject
+   any other value — see [enums](https://strictify.attributes-php.com/guides/validating-payloads/#enums)
 
 ## Create a post
 

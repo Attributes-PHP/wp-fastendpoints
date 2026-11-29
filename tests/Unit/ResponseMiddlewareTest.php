@@ -18,6 +18,8 @@ use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
+use Attributes\Wp\FastEndpoints\Tests\Models\Status;
+use Attributes\Wp\FastEndpoints\Tests\Models\Type;
 use Brain\Monkey;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
@@ -99,22 +101,22 @@ test('Retrieves multiple posts', function () {
                     'ID' => 10,
                     'post_author' => 15,
                     'post_title' => 'Hello World',
-                    'post_status' => 'publish',
-                    'post_type' => 'post',
+                    'post_status' => Status::PUBLISH,
+                    'post_type' => Type::POST,
                 ],
                 [
                     'ID' => 11,
                     'post_author' => 16,
                     'post_title' => 'Hello World',
-                    'post_status' => 'publish',
-                    'post_type' => 'post',
+                    'post_status' => Status::PUBLISH,
+                    'post_type' => Type::POST,
                 ],
                 [
                     'ID' => 12,
                     'post_author' => 17,
                     'post_title' => 'Hello World',
-                    'post_status' => 'publish',
-                    'post_type' => 'post',
+                    'post_status' => Status::PUBLISH,
+                    'post_type' => Type::POST,
                 ],
             ],
         ]);
@@ -136,9 +138,9 @@ test('Retrieves data from to_array function', function () {
         };
         $newPost->id = 0;
         $newPost->postAuthor = 0;
-        $newPost->postType = 'post';
+        $newPost->postType = Type::POST;
         $newPost->postTitle = 'Title';
-        $newPost->postStatus = 'private';
+        $newPost->postStatus = Status::PRIVATE;
 
         return $newPost;
     });

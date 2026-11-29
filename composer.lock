@@ -4,33 +4,32 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "fe3e31104806dd44e5d6b9d00136f11f",
+    "content-hash": "d8d77f49d26ab4ed2ca6c8605f4a151f",
     "packages": [
         {
             "name": "attributes-php/strictify",
-            "version": "v1.0.0",
+            "version": "dev-vibe/strictify-ext-api-php-406abc",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Attributes-PHP/strictify.git",
-                "reference": "c644480e4e85a2f48e8103bd0b572cf0972807d6"
+                "reference": "153d23e97dfe61bee091532d8e051511f2cc09f4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/c644480e4e85a2f48e8103bd0b572cf0972807d6",
-                "reference": "c644480e4e85a2f48e8103bd0b572cf0972807d6",
+                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/153d23e97dfe61bee091532d8e051511f2cc09f4",
+                "reference": "153d23e97dfe61bee091532d8e051511f2cc09f4",
                 "shasum": ""
             },
             "require": {
-                "php": "^8.2"
+                "php": "^8.3"
             },
             "require-dev": {
-                "carthage-software/mago": "^1.50.0",
-                "illuminate/translation": "^12.0 || ^13.0",
-                "illuminate/validation": "^12.0 || ^13.0",
+                "laravel/pint": "1.20.0",
                 "pestphp/pest": "^3.0",
-                "phpbench/phpbench": "^1.7",
-                "respect/validation": "^2.5 || ^3.0",
-                "symfony/validator": "^7.4 || ^8.0"
+                "phpbench/phpbench": "^1.7"
+            },
+            "suggest": {
+                "ext-attributes-strictify": "The C extension attributes-php/strictify-ext implements the same API natively and is a drop-in performance upgrade."
             },
             "type": "library",
             "autoload": {
@@ -54,10 +53,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Attributes-PHP/strictify/issues",
-                "source": "https://github.com/Attributes-PHP/strictify/tree/v1.0.0"
+                "source": "https://github.com/Attributes-PHP/strictify/tree/vibe/strictify-ext-api-php-406abc"
             },
-            "time": "2026-11-27T17:42:44+00:00",
-            "published-time": "2026-11-27T17:46:41+00:00"
+            "time": "2026-11-29T15:18:11+00:00",
+            "published-time": "2026-11-29T15:18:17+00:00"
         },
         {
             "name": "attributes-php/wp-fastendpoints-contracts",
@@ -4709,9 +4708,18 @@
             "published-time": "2025-02-09T19:10:16+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "attributes-php/strictify",
+            "version": "dev-vibe/strictify-ext-api-php-406abc",
+            "alias": "1.1.0",
+            "alias_normalized": "1.1.0.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "attributes-php/strictify": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
