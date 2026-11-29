@@ -101,7 +101,7 @@ class LazyLoadParameters implements ArrayAccess
                     $this->providedParameters,
                 );
                 if ($value instanceof BaseModel) {
-                    $params = $value->toDict();
+                    $params = $value->toDict(useAlias: true);
                 }
 
                 continue;

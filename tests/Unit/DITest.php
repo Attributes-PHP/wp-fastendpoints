@@ -33,6 +33,8 @@ use TypeError;
 use WP_REST_Request;
 use WP_REST_Response;
 
+use function Attributes\Strictify\validate;
+
 beforeEach(function () {
     Functions\when('__')->returnArg();
     Monkey\setUp();
@@ -439,6 +441,34 @@ test('LazyLoadParameters resolves parameters on demand and caches them', functio
         ->and($lazy['id'])
         ->toBe(10);
 })->group('di', 'lazyload');
+
+test('Injected model parameter is hydrated through strictify call', function () {
+    $endpoint = new Endpoint('GET', '/inject-model', function (#[Inject] Post $post) {
+        return $post->toDict(useAlias: true);
+    });
+    $endpoint
+        ->getInvoker()
+        ->setInjectables([
+            'post' => fn () => validate([
+                'ID' => 10,
+                'post_author' => 1,
+                'post_title' => 'My title',
+                'post_status' => 'publish',
+                'post_type' => 'post',
+            ], new Post),
+        ]);
+    $req = Mockery::mock(WP_REST_Request::class);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [
+            'ID' => 10,
+            'post_author' => 1,
+            'post_title' => 'My title',
+            'post_status' => 'publish',
+            'post_type' => 'post',
+        ]);
+})->group('di', 'inject');
 
 test('LazyLoadParameters is read-only', function () {
     $endpoint = new Endpoint('GET', '/lazy', fn () => null);
