@@ -16,7 +16,8 @@ behaviour can be changed via *#[Attributes]*.
 
     ```php
     <?php
-    $router->get('/posts', function (int $ID) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/posts', function (#[Positive] int $ID) {
         // Your logic
     });
     ```
@@ -164,7 +165,8 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/required', function (int $id) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/required', function (#[Positive] int $id) {
         return $id;
     });
     ```
@@ -176,7 +178,8 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/optional', function (int $id = 0) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/optional', function (#[Positive] int $id = 0) {
         return $id;
     });
     ```

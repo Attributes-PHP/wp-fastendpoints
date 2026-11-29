@@ -89,10 +89,11 @@ A great thing of dependency injection is that you only type what you need. And i
 
 ```php title="Api/Routers/Posts.php"
 <?php
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->get('(?P<ID>[\d]+)', function (int $ID) {
+$router->get('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     $post = get_post($ID);
 
     return $post ?: new WpError(404, 'Post not found'); /* (1) */
@@ -107,8 +108,9 @@ $router->get('(?P<ID>[\d]+)', function (int $ID) {
 When a request is received, the following happens:
 
 1. First, we ensure the user has the [_read_](https://wordpress.org/documentation/article/roles-and-capabilities/#read) capability
-2. Second, the ID parameter is coerced to an integer. By default, built-in type-hints lookup for
-   the data in the following order: 1) [*get_url_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_url_params/)
+2. Second, the ID parameter is coerced to an integer and validated by its `#[Positive]` constraint attribute.
+   By default, built-in type-hints lookup for the data in the following order:
+   1) [*get_url_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_url_params/)
    and then 2) [*get_query_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_query_params/)
 3. Lastly, if neither WP_Error or WP_REST_Response is returned by the handler, the `returns(Post::class)` will ensure
    that the response sent to the client will only contain the fields specified in the `MyPlugin\Api\Models\Post` class. You
@@ -121,10 +123,11 @@ case a blog post.
 
 ```php title="Api/Routers/Posts.php"
 <?php
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->delete('(?P<ID>[\d]+)', function (int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
@@ -142,6 +145,7 @@ to successfully trigger this endpoint.
 
 declare(strict_types=1);
 
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Router;
 use MyPlugin\Api\Models\Post;
@@ -156,7 +160,7 @@ $router->post('/', function (Post $post, WP_REST_Response $response) {
 })
     ->hasCap('publish_posts');
 
-$router->get('(?P<ID>[\d]+)', function (int $ID) {
+$router->get('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     $post = get_post($ID);
 
     return $post ?: new WpError(404, 'Post not found');
@@ -164,7 +168,7 @@ $router->get('(?P<ID>[\d]+)', function (int $ID) {
     ->returns(Post::class)
     ->hasCap('read');
 
-$router->delete('(?P<ID>[\d]+)', function (int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)

@@ -13,7 +13,9 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\DI\Invoker;
+use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Options\Header;
@@ -24,7 +26,9 @@ use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
+use LogicException;
 use Mockery;
+use ReflectionFunction;
 use TypeError;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -40,7 +44,10 @@ afterEach(function () {
 
 // Inject parameter resolver
 
-mutates(Invoker::class);
+mutates(
+    Invoker::class,
+    LazyLoadParameters::class,
+);
 
 test('Inject dependencies', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
@@ -407,3 +414,71 @@ test('Injects non-callable values directly', function () {
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', 'my-value');
 })->group('di', 'inject');
+
+// Lazy load parameters
+
+test('LazyLoadParameters resolves parameters on demand and caches them', function () {
+    $endpoint = new Endpoint('GET', '/lazy', fn () => null);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->once()->andReturn(['id' => '10']);
+    $req->shouldReceive('get_query_params')->never();
+    $lazy = new LazyLoadParameters(
+        new ReflectionFunction(fn (int $id) => $id),
+        ['request' => $req, 'endpoint' => $endpoint],
+        new Invoker,
+    );
+
+    expect($lazy->offsetExists('id'))
+        ->toBeTrue()
+        ->and($lazy->offsetExists('missing'))
+        ->toBeFalse()
+        ->and($lazy->offsetExists(0))
+        ->toBeFalse()
+        ->and($lazy['id'])
+        ->toBe(10)
+        ->and($lazy['id'])
+        ->toBe(10);
+})->group('di', 'lazyload');
+
+test('LazyLoadParameters is read-only', function () {
+    $endpoint = new Endpoint('GET', '/lazy', fn () => null);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $lazy = new LazyLoadParameters(
+        new ReflectionFunction(fn (int $id) => $id),
+        ['request' => $req, 'endpoint' => $endpoint],
+        new Invoker,
+    );
+
+    $unset = static function () use ($lazy): void {
+        unset($lazy['id']);
+    };
+    expect(fn () => $lazy['id'] = 5)->toThrow(LogicException::class)->and($unset)->toThrow(LogicException::class);
+})->group('di', 'lazyload');
+
+// Parameter constraints
+
+test('Parameter constraint attributes are enforced', function (string $value) {
+    $endpoint = new Endpoint('GET', '/constrained/(?P<id>[\\d]+)', function (#[Positive] int $id) {
+        return $id;
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn(['id' => $value]);
+    $req->shouldReceive('get_query_params')->andReturn([]);
+
+    $result = $endpoint->callback($req);
+    if ($value === '-5') {
+        expect($result)
+            ->toBeInstanceOf(WpError::class)
+            ->toHaveProperty('code', 422)
+            ->toHaveProperty('data', [
+                'status' => 422,
+                'errors' => [
+                    ['field' => 'id', 'reason' => 'Must be a positive number'],
+                ],
+            ]);
+    } else {
+        expect($result)
+            ->toBeInstanceOf(WP_REST_Response::class)
+            ->toHaveProperty('data', (int) $value);
+    }
+})->with(['-5', '10'])->group('di', 'validation');

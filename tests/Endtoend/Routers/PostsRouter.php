@@ -10,6 +10,7 @@
 
 declare(strict_types=1);
 
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
@@ -18,7 +19,7 @@ $router = new Router('my-posts', 'v1');
 
 // Fetches a single post
 $router
-    ->get('(?P<ID>[\d]+)', function (int $ID) {
+    ->get('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
         return get_post($ID);
     })
     ->returns(Post::class)
@@ -26,7 +27,7 @@ $router
 
 // Updates a post
 $router
-    ->put('(?P<ID>[\d]+)', function (int|float $ID, Post $post, WP_REST_Response $response) {
+    ->put('(?P<ID>[\d]+)', function (#[Positive] int|float $ID, Post $post, WP_REST_Response $response) {
         $response->set_status(204);
         $post->id = $ID;
         $error = wp_update_post($post->toDict(useAlias: true), true);
@@ -37,7 +38,7 @@ $router
     ->hasCap('edit_post', '<ID>');
 
 // Deletes a post
-$router->delete('(?P<ID>[\d]+)', function (int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     $result = wp_delete_post($ID);
     if ($result === false or $result === null) {
         return new WpError(500, 'Unable to delete post');

@@ -469,7 +469,7 @@ test('Handling request with an invalid request payload', function () {
     $req
         ->expects()
         ->get_url_params()
-        ->times(2)
+        ->once()
         ->andReturn(['postId' => 10]);
     $req
         ->expects()

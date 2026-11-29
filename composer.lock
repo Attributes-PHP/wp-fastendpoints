@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "06a3adf6a9b0c8c5e7a087b5fdeaa05a",
+    "content-hash": "fe3e31104806dd44e5d6b9d00136f11f",
     "packages": [
         {
             "name": "attributes-php/strictify",
@@ -58,6 +58,49 @@
             },
             "time": "2026-11-27T17:42:44+00:00",
             "published-time": "2026-11-27T17:46:41+00:00"
+        },
+        {
+            "name": "attributes-php/wp-fastendpoints-contracts",
+            "version": "v3.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/Attributes-PHP/wp-fastendpoints-contracts.git",
+                "reference": "a4326e8db6504593ecd396e4ebf2021f043aff43"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/Attributes-PHP/wp-fastendpoints-contracts/zipball/a4326e8db6504593ecd396e4ebf2021f043aff43",
+                "reference": "a4326e8db6504593ecd396e4ebf2021f043aff43",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.1"
+            },
+            "require-dev": {
+                "laravel/pint": "*"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Attributes\\Wp\\FastEndpoints\\Contracts\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "description": "Holds common contracts for WP-FastEndpoints",
+            "keywords": [
+                "fastest",
+                "rest-api",
+                "wordpress"
+            ],
+            "support": {
+                "issues": "https://github.com/Attributes-PHP/wp-fastendpoints-contracts/issues",
+                "source": "https://github.com/Attributes-PHP/wp-fastendpoints-contracts/tree/v3.1.0"
+            },
+            "time": "2026-10-28T15:05:52+00:00",
+            "published-time": "2026-10-28T15:08:01+00:00"
         }
     ],
     "packages-dev": [
@@ -928,16 +971,16 @@
         },
         {
             "name": "nikic/php-parser",
-            "version": "v5.9.0",
+            "version": "v5.10.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nikic/PHP-Parser.git",
-                "reference": "9e33da9553fe7786f0962b35f4e4ecf01be89def"
+                "reference": "95d3450d7b8421795182fb4e310aa3c949423fa7"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nikic/PHP-Parser/zipball/9e33da9553fe7786f0962b35f4e4ecf01be89def",
-                "reference": "9e33da9553fe7786f0962b35f4e4ecf01be89def",
+                "url": "https://api.github.com/repos/nikic/PHP-Parser/zipball/95d3450d7b8421795182fb4e310aa3c949423fa7",
+                "reference": "95d3450d7b8421795182fb4e310aa3c949423fa7",
                 "shasum": ""
             },
             "require": {
@@ -979,10 +1022,10 @@
             ],
             "support": {
                 "issues": "https://github.com/nikic/PHP-Parser/issues",
-                "source": "https://github.com/nikic/PHP-Parser/tree/v5.9.0"
+                "source": "https://github.com/nikic/PHP-Parser/tree/v5.10.0"
             },
-            "time": "2026-09-13T18:51:52+00:00",
-            "published-time": "2026-09-13T18:53:16+00:00"
+            "time": "2026-11-28T17:47:43+00:00",
+            "published-time": "2026-11-28T17:48:41+00:00"
         },
         {
             "name": "nunomaduro/collision",
