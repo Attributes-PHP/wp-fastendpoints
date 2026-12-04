@@ -16,7 +16,8 @@ behaviour can be changed via *#[Attributes]*.
 
     ```php
     <?php
-    $router->get('/posts', function (int $ID) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/posts', function (#[Positive] int $ID) {
         // Your logic
     });
     ```
@@ -93,32 +94,29 @@ class HelloWorld {
 
 #### How to type-hint arrays?
 
-Unfortunately, PHP doesn't provide a way to properly type-hint array's. Dictionaries aren't an issue because custom classes
-can be used, but for sequenced arrays is a bit more tricky.
+Unfortunately, PHP doesn't provide a way to properly type-hint array's.
 
-To solve this issue, WP-FastEndpoints assumes that any [*ArrayObject*](https://www.php.net/manual/en/class.arrayobject.php)
-child class should be considered a *typed-hint* array. However, to actually type-hint that array a property name `$type`
-with a type-hint needs to be specified in the class. Otherwise, an array of `mixed` is assumed.
+To solve this issue, just add `#[Sequence(...)]` attribute to an array property. Each array element
+is then validated and hydrated as the given Sequence type or types.
 
 ```php
 <?php
-class HelloArr extends ArrayObject {
-    public Hello $type;
-}
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Sequence;
+use const Attributes\Strictify\T_STRING;
 
-$router->get('/say-hello', function (HelloArr $allHellos) {
+$router->get('/say-hello', function (#[Sequence(of: T_STRING)] array $allHellos) {
     foreach ($allHellos as $hello) {
-        echo "Hello $hello->name!";   
+        echo "Hello $hello!";
     }
 });
 ```
 
 !!! tip
-    [attributes-php/validation](https://packagist.org/packages/Attributes-PHP/validation) provides some typed-arrays,
-    like: 1) [*BoolArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/BoolArr.php),
-    2) [*IntArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/IntArr.php),
-    3) [*StrArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/StrArr.php) and
-    [others](https://github.com/Attributes-PHP/validation/tree/main/src/Types).
+    [attributes-php/strictify](https://packagist.org/packages/Attributes-PHP/strictify) provides typed-array attributes,
+    like: 1) [*Sequence*](https://github.com/Attributes-PHP/strictify/blob/main/src/Fields/Sequence.php) and
+    2) [*Dict*](https://github.com/Attributes-PHP/strictify/blob/main/src/Fields/Dict.php), plus scalar types such as
+    `int`, `string`, `bool` or nested models.
 
 ### Special classes
 
@@ -167,7 +165,8 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/required', function (int $id) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/required', function (#[Positive] int $id) {
         return $id;
     });
     ```
@@ -179,7 +178,8 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/optional', function (int $id = 0) {
+    use Attributes\Strictify\Fields\Constraints\Positive;
+    $router->get('/optional', function (#[Positive] int $id = 0) {
         return $id;
     });
     ```

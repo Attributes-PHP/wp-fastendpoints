@@ -2,12 +2,10 @@
 
 namespace Attributes\Wp\FastEndpoints\Tests\Models;
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
-use Attributes\Options\Ignore;
-use Attributes\Serialization\SerializableTrait;
-use Attributes\Validation\Types\ArrayOf;
-use Respect\Validation\Rules;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\ModelConfigs;
 
 enum Status: string
 {
@@ -22,27 +20,26 @@ enum Type: string
     case POST = 'post';
 }
 
-#[AliasGenerator('snake')]
-class Post
+#[ModelConfigs(aliasGenerator: 'snake', strict: false)]
+class Post extends BaseModel
 {
-    use SerializableTrait;
+    #[Alias('ID'), Positive]
+    public ?int $id = null;
 
-    #[Ignore(serialization: false), Alias('ID')]
-    #[Rules\Positive]
-    public int $id;
-
-    #[Rules\Positive]
+    #[Positive]
     public int $postAuthor;
 
     public string $postTitle;
 
     public Status $postStatus;
 
-    #[Ignore(serialization: false)]
-    public Type $postType;
-}
+    public ?Type $postType = null;
 
-class PostsArr extends ArrayOf
-{
-    private Post $type;
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json'): array
+    {
+        return array_filter(
+            parent::toDict($includeSensitive, $useAlias, $mode),
+            static fn (mixed $value): bool => $value !== null,
+        );
+    }
 }

@@ -10,10 +10,8 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "attributes-php/validation": "^0.9",
-        "php-di/invoker": "^2.0",
-        "attributes-php/wp-fastendpoints-contracts": "^3.1",
-        "attributes-php/serialization": "^0.3"
+        "attributes-php/strictify": "^1.2",
+        "attributes-php/wp-fastendpoints-contracts": "^3.1"
     },
     "suggest": {
         "attributes-php/wp-exceptions": "Allows throwing exceptions instead of returning WP_Error'ss"
