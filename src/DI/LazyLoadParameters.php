@@ -43,7 +43,8 @@ use function Attributes\Strictify\validate;
  *
  * strictify's call() accepts an ArrayAccess container as its dependencies
  * source, so each handler parameter is only resolved (and validated) when
- * it is actually requested by name.
+ * it is actually requested by name. BaseModel parameters hydrate from the
+ * request payload through this same container.
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */
@@ -74,44 +75,6 @@ class LazyLoadParameters implements ArrayAccess
         protected array $providedParameters,
         protected Invoker $invoker,
     ) {}
-
-    /**
-     * Extracts the raw payload of pure BaseModel parameters, which strictify's
-     * call() hydrates from the $params array. Injected models are resolved
-     * eagerly and passed as their dictionary.
-     */
-    public function getModelParams(): array
-    {
-        $request = $this->providedParameters['request'];
-        $params = [];
-        foreach ($this->reflection->getParameters() as $parameter) {
-            $type = $parameter->getType();
-            if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
-                continue;
-            }
-            if (! is_subclass_of($type->getName(), BaseModel::class)) {
-                continue;
-            }
-
-            $injectAttributes = $parameter->getAttributes(Inject::class);
-            if ($injectAttributes !== []) {
-                $value = $this->invoker->resolveInjectable(
-                    $injectAttributes[0]->newInstance(),
-                    $parameter,
-                    $this->providedParameters,
-                );
-                if ($value instanceof BaseModel) {
-                    $params = $value->toDict(useAlias: true);
-                }
-
-                continue;
-            }
-
-            $params = (array) ($this->getFromParams($parameter, $request) ?? $this->getJsonOrBodyParams($request));
-        }
-
-        return $params;
-    }
 
     public function offsetExists(mixed $offset): bool
     {

@@ -22,10 +22,10 @@ use function Attributes\Strictify\call;
 /**
  * Dependency injection invoker.
  *
- * Delegates the invocation to strictify's call(): BaseModel parameters are
- * hydrated from the raw request payload and every other parameter is lazily
- * resolved from the request via LazyLoadParameters (From option attributes,
- * statically typed resources, #[Inject] injectables and built-in coercion).
+ * Delegates the invocation to strictify's call(): every parameter, BaseModel
+ * ones included, is lazily resolved from the request via LazyLoadParameters
+ * (From option attributes, statically typed resources, #[Inject] injectables
+ * and built-in coercion).
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */
@@ -51,7 +51,7 @@ class Invoker
         $reflection = new ReflectionFunction(\Closure::fromCallable($handler));
         $parameters = new LazyLoadParameters($reflection, $providedParameters, $this);
 
-        return call($handler, $parameters->getModelParams(), $parameters);
+        return call($handler, [], $parameters);
     }
 
     /**

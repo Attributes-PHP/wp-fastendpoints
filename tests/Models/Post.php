@@ -6,7 +6,6 @@ use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Strictify\ModelConfigs;
-use BackedEnum;
 
 enum Status: string
 {
@@ -36,14 +35,11 @@ class Post extends BaseModel
 
     public ?Type $postType = null;
 
-    public function toDict(bool $includeSensitive = false, bool $useAlias = false): array
+    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json'): array
     {
-        return array_map(
-            static fn (mixed $value): mixed => $value instanceof BackedEnum ? $value->value : $value,
-            array_filter(
-                parent::toDict($includeSensitive, $useAlias),
-                static fn (mixed $value): bool => $value !== null,
-            ),
+        return array_filter(
+            parent::toDict($includeSensitive, $useAlias, $mode),
+            static fn (mixed $value): bool => $value !== null,
         );
     }
 }

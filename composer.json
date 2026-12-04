@@ -10,7 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "attributes-php/strictify": "dev-vibe/strictify-ext-api-php-406abc as 1.1.0",
+        "attributes-php/strictify": "^1.2",
         "attributes-php/wp-fastendpoints-contracts": "^3.1"
     },
     "suggest": {
