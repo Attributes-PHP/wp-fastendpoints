@@ -10,21 +10,20 @@
 
 declare(strict_types=1);
 
-use Attributes\Validation\Validatable;
 use Attributes\Wp\FastEndpoints\Options\Inject;
 use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 
+use function Attributes\Strictify\validate;
+
 $router = new Router('injectors', 'v1');
 
-$router->inject('post', function (int|Post $post, #[Inject] Validatable $validator) {
+$router->inject('post', function (int|Post $post) {
     if ($post instanceof Post) {
         return $post;
     }
 
-    $post = get_post($post, 'ARRAY_A');
-
-    return $validator->validate($post, Post::class);
+    return validate(get_post($post, 'ARRAY_A') ?: [], new Post);
 });
 
 $router->endpoint('GET,POST', 'retrieve', function (#[Inject] Post $post) {
