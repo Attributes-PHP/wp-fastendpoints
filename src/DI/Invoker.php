@@ -22,10 +22,12 @@ use function Attributes\Strictify\call;
 /**
  * Dependency injection invoker.
  *
- * Delegates the invocation to strictify's call(): every parameter, BaseModel
- * ones included, is lazily resolved from the request via LazyLoadParameters
- * (From option attributes, statically typed resources, #[Inject] injectables
- * and built-in coercion).
+ * Delegates the invocation to strictify's call(), resolving every parameter
+ * lazily from the request through a LazyLoadParameters container: From option
+ * attributes, statically typed resources, #[Inject] injectables, built-in
+ * coercion, and BaseModel hydration from the raw payload. Parameter
+ * constraint attributes (e.g. #[Positive]) and missing-parameter errors are
+ * enforced by call() itself.
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */
@@ -49,7 +51,13 @@ class Invoker
     public function call(callable $handler, array $providedParameters): mixed
     {
         $reflection = new ReflectionFunction(\Closure::fromCallable($handler));
-        $parameters = new LazyLoadParameters($reflection, $providedParameters, $this);
+        $parameters = new LazyLoadParameters($providedParameters, $reflection, $this);
+
+        if ($parameters->hasScalarModelUnion()) {
+            // strictify's call() cannot deliver a model instance to a
+            // scalar|BaseModel union parameter, so invoke directly
+            return $parameters->invoke();
+        }
 
         return call($handler, [], $parameters);
     }

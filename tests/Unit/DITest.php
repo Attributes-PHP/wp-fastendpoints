@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraint;
 use Attributes\Strictify\Fields\Constraints\Positive;
@@ -27,9 +28,9 @@ use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
-use LogicException;
 use Mockery;
 use ReflectionFunction;
+use ReflectionProperty;
 use TypeError;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -193,7 +194,7 @@ test('Validates dependencies', function () {
     $endpoint = new Endpoint('POST', '/validation/(?P<id>[\\d]+)', function (int $id, Post $post, $anyValue) {
         return [
             'id' => $id,
-            'post' => $post->toDict(useAlias: true),
+            'post' => $post->toDict(useAlias: true, includeNulls: false),
             'anyValue' => $anyValue,
         ];
     });
@@ -234,7 +235,7 @@ test('Load parameters from respective options', function (int|array $post) {
     $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] array $userIds, #[Json] int|Post $post) {
         return [
             'userIds' => $userIds,
-            'post' => is_int($post) ? $post : $post->toDict(useAlias: true),
+            'post' => is_int($post) ? $post : $post->toDict(useAlias: true, includeNulls: false),
         ];
     });
     $req = Mockery::mock(WP_REST_Request::class);
@@ -269,14 +270,14 @@ test('Unable to find parameter', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                ['field' => 'missing', 'reason' => 'Missing required argument \'missing\''],
+                ['field' => 'missing', 'reason' => 'Field is required'],
             ],
         ]);
 })->group('di', 'lazyload');
 
 test('Invalid model payload returns 422 with field errors', function () {
     $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
-        return $post->toDict(useAlias: true);
+        return $post->toDict(useAlias: true, includeNulls: false);
     });
     $req = Mockery::mock(WP_REST_Request::class);
     $req->expects()->is_json_content_type()->andReturn(true);
@@ -292,16 +293,16 @@ test('Invalid model payload returns 422 with field errors', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                ['field' => 'ID', 'reason' => 'Must be a positive number'],
-                ['field' => 'post_author', 'reason' => 'Field is required'],
-                ['field' => 'post_status', 'reason' => 'Field is required'],
+                ['field' => 'post.ID', 'reason' => 'Must be a positive number'],
+                ['field' => 'post.post_author', 'reason' => 'Field is required'],
+                ['field' => 'post.post_status', 'reason' => 'Field is required'],
             ],
         ]);
 })->group('di', 'validation');
 
 test('Invalid union model payload prefixes field errors with the parameter name', function () {
     $endpoint = new Endpoint('POST', '/lazyload', function (#[Json] int|Post $post) {
-        return is_int($post) ? $post : $post->toDict(useAlias: true);
+        return is_int($post) ? $post : $post->toDict(useAlias: true, includeNulls: false);
     });
     $req = Mockery::mock(WP_REST_Request::class);
     $req
@@ -323,7 +324,7 @@ test('Invalid union model payload prefixes field errors with the parameter name'
 
 test('Hydrates model from body params when the request is not json', function () {
     $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
-        return $post->toDict(useAlias: true);
+        return $post->toDict(useAlias: true, includeNulls: false);
     });
     $req = Mockery::mock(WP_REST_Request::class);
     $req->expects()->is_json_content_type()->andReturn(false);
@@ -434,36 +435,30 @@ test('Injects non-callable values directly', function () {
 
 // Lazy load parameters
 
-test('LazyLoadParameters resolves parameters on demand and caches them', function () {
+test('LazyLoadParameters resolves parameters on demand through get() and caches them', function () {
     $endpoint = new Endpoint('GET', '/lazy', fn () => null);
     $req = Mockery::mock(WP_REST_Request::class);
     $req->shouldReceive('get_url_params')->once()->andReturn(['id' => '10']);
     $req->shouldReceive('get_query_params')->never();
+    $reflection = new ReflectionFunction(fn (int $id) => $id);
     $lazy = new LazyLoadParameters(
-        new ReflectionFunction(fn (int $id) => $id),
         ['request' => $req, 'endpoint' => $endpoint],
+        $reflection,
         new Invoker,
     );
+    $parameter = $reflection->getParameters()[0];
 
-    expect($lazy->offsetExists('id'))
-        ->toBeTrue()
-        ->and($lazy->offsetExists('missing'))
-        ->toBeFalse()
-        ->and($lazy->offsetExists(0))
-        ->toBeFalse()
-        ->and($lazy['id'])
+    expect($lazy->get('id', $parameter))
         ->toBe(10)
-        ->and($lazy['id'])
+        ->and($lazy->get('id', $parameter))
         ->toBe(10)
-        ->and($lazy['missing'])
-        ->toBeNull()
-        ->and($lazy[0])
-        ->toBeNull();
+        ->and($lazy->get(0, $parameter))
+        ->toBe(10);
 })->group('di', 'lazyload');
 
 test('Injected model parameter is hydrated through strictify call', function () {
     $endpoint = new Endpoint('GET', '/inject-model', function (#[Inject] Post $post) {
-        return $post->toDict(useAlias: true);
+        return $post->toDict(useAlias: true, includeNulls: false);
     });
     $endpoint
         ->getInvoker()
@@ -491,7 +486,7 @@ test('Injected model parameter is hydrated through strictify call', function () 
 
 test('Injected model parameter that is not a model fails hydration', function () {
     $endpoint = new Endpoint('GET', '/inject-not-model', function (#[Inject] Post $post) {
-        return $post->toDict(useAlias: true);
+        return $post->toDict(useAlias: true, includeNulls: false);
     });
     $endpoint->getInvoker()->setInjectables(['post' => 'not-a-model']);
     $req = Mockery::mock(WP_REST_Request::class);
@@ -520,19 +515,24 @@ test('Custom Constraint interface attributes are enforced on parameters', functi
         ]);
 })->group('di', 'validation');
 
-test('LazyLoadParameters is read-only', function () {
+test('LazyLoadParameters throws NotFoundException for missing values and model properties', function () {
     $endpoint = new Endpoint('GET', '/lazy', fn () => null);
     $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn([]);
+    $req->shouldReceive('get_query_params')->andReturn([]);
+    $reflection = new ReflectionFunction(fn (int $id) => $id);
     $lazy = new LazyLoadParameters(
-        new ReflectionFunction(fn (int $id) => $id),
         ['request' => $req, 'endpoint' => $endpoint],
+        $reflection,
         new Invoker,
     );
+    $parameter = $reflection->getParameters()[0];
+    $property = new ReflectionProperty(Post::class, 'postTitle');
 
-    $unset = static function () use ($lazy): void {
-        unset($lazy['id']);
-    };
-    expect(fn () => $lazy['id'] = 5)->toThrow(LogicException::class)->and($unset)->toThrow(LogicException::class);
+    expect(fn () => $lazy->get('id', $parameter))
+        ->toThrow(NotFoundException::class)
+        ->and(fn () => $lazy->get('postTitle', $property))
+        ->toThrow(NotFoundException::class);
 })->group('di', 'lazyload');
 
 // Parameter constraints

@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Holds a lazy-loading parameter container that resolves endpoint and
+ * Holds a lazy-loading strictify Container that resolves endpoint and
  * middleware parameters on demand, as consumed by strictify's call()
  *
  * @license MIT
@@ -11,27 +11,19 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\DI;
 
-use ArrayAccess;
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Container;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Strictify\Fields\Constraint;
-use Attributes\Strictify\Fields\Dict;
-use Attributes\Strictify\Fields\ErrorMessage;
-use Attributes\Strictify\Fields\Field;
-use Attributes\Strictify\Fields\Intersection;
-use Attributes\Strictify\Fields\Sensitive;
-use Attributes\Strictify\Fields\Sequence;
-use Attributes\Strictify\Fields\Union;
-use Attributes\Strictify\Internal\ErrorMessages;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Options\From;
 use Attributes\Wp\FastEndpoints\Options\Inject;
-use LogicException;
 use ReflectionAttribute;
 use ReflectionFunctionAbstract;
 use ReflectionNamedType;
 use ReflectionParameter;
+use ReflectionProperty;
 use ReflectionUnionType;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -41,28 +33,16 @@ use function Attributes\Strictify\validate;
 /**
  * Lazy-loading parameters container.
  *
- * strictify's call() accepts an ArrayAccess container as its dependencies
- * source, so each handler parameter is only resolved (and validated) when
- * it is actually requested by name. BaseModel parameters hydrate from the
- * request payload through this same container.
+ * strictify's call() accepts a Container as its dependencies source and
+ * asks it for each parameter by field name (or position), handing over the
+ * parameter's reflection — so every parameter is only resolved when it is
+ * actually requested, and the #[Inject], #[From] and #[Alias] attributes of
+ * the declaration drive the resolution.
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */
-class LazyLoadParameters implements ArrayAccess
+class LazyLoadParameters extends Container
 {
-    /**
-     * Field attributes that are not value constraints
-     */
-    private const NON_CONSTRAINT_FIELDS = [
-        Alias::class,
-        Sensitive::class,
-        Sequence::class,
-        Dict::class,
-        Union::class,
-        Intersection::class,
-        ErrorMessage::class,
-    ];
-
     /**
      * Parameters already resolved, indexed by parameter name
      *
@@ -71,55 +51,52 @@ class LazyLoadParameters implements ArrayAccess
     protected array $resolved = [];
 
     public function __construct(
-        protected ReflectionFunctionAbstract $reflection,
         protected array $providedParameters,
+        protected ReflectionFunctionAbstract $reflection,
         protected Invoker $invoker,
-    ) {}
-
-    public function offsetExists(mixed $offset): bool
-    {
-        return is_string($offset) && $this->getParameter($offset) !== null;
-    }
-
-    public function offsetGet(mixed $offset): mixed
-    {
-        if (! is_string($offset) || ($parameter = $this->getParameter($offset)) === null) {
-            return null;
-        }
-
-        return $this->resolved[$offset] ??= $this->resolveParameter($parameter);
-    }
-
-    public function offsetSet(mixed $offset, mixed $value): void
-    {
-        throw new LogicException('LazyLoadParameters is read-only');
-    }
-
-    public function offsetUnset(mixed $offset): void
-    {
-        throw new LogicException('LazyLoadParameters is read-only');
-    }
-
-    protected function getParameter(string $name): ?ReflectionParameter
-    {
-        foreach ($this->reflection->getParameters() as $parameter) {
-            if ($parameter->getName() === $name) {
-                return $parameter;
-            }
-        }
-
-        return null;
+    ) {
+        parent::__construct($providedParameters);
     }
 
     /**
-     * Resolves a single handler parameter.
+     * Resolves the definition behind $id. Model parameters receive their raw
+     * payload so strictify's call() can hydrate them; every other parameter
+     * receives its coerced value. A parameter with no value at all throws
+     * NotFoundException, letting call() apply the declared default or report
+     * the parameter as required.
      *
-     * @throws ValidationException - If the parameter is missing or invalid
+     * @throws NotFoundException - When the parameter has no value available
+     */
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+    {
+        if (! $reflection instanceof ReflectionParameter) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $id));
+        }
+
+        $name = $reflection->getName();
+        if (array_key_exists($name, $this->resolved)) {
+            if ($this->resolved[$name] instanceof NotFoundException) {
+                throw $this->resolved[$name];
+            }
+
+            return $this->resolved[$name];
+        }
+
+        try {
+            return $this->resolved[$name] = $this->resolveParameter($reflection);
+        } catch (NotFoundException $e) {
+            throw $this->resolved[$name] = $e;
+        }
+    }
+
+    /**
+     * Resolves a single handler parameter from the request.
+     *
+     * @throws NotFoundException - When the parameter has no value available
      */
     protected function resolveParameter(ReflectionParameter $parameter): mixed
     {
         $request = $this->providedParameters['request'];
-        $name = $parameter->getName();
         $type = $parameter->getType();
         $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
 
@@ -146,9 +123,6 @@ class LazyLoadParameters implements ArrayAccess
 
         $fromParams = $this->getFromParams($parameter, $request);
         $classArm = $this->getClassArm($type);
-        $found = false;
-        $raw = null;
-        $coercionType = null;
 
         if ($classArm === null || $type instanceof ReflectionUnionType) {
             $arms = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
@@ -157,15 +131,13 @@ class LazyLoadParameters implements ArrayAccess
                     continue;
                 }
 
-                $coercionType = $arm instanceof ReflectionNamedType ? $arm : $coercionType;
-                $source = $fromParams ?? null;
+                $source = $fromParams;
                 if ($source === null) {
                     $value = $this->findInUrlOrQueryParams($request, $this->getLookupKeys($parameter));
                     if ($value['found']) {
-                        $found = true;
-                        $raw = $value['value'];
-
-                        break;
+                        return $arm instanceof ReflectionNamedType
+                            ? $this->coerce($value['value'], $arm)
+                            : $value['value'];
                     }
 
                     continue;
@@ -173,93 +145,96 @@ class LazyLoadParameters implements ArrayAccess
 
                 foreach ($this->getLookupKeys($parameter) as $key) {
                     if (array_key_exists($key, $source)) {
-                        $found = true;
-                        $raw = $source[$key];
-
-                        break 2;
+                        return $arm instanceof ReflectionNamedType ? $this->coerce($source[$key], $arm) : $source[$key];
                     }
                 }
             }
         }
 
-        if (! $found && $classArm !== null) {
+        if ($classArm !== null) {
             $raw = $fromParams ?? $this->getJsonOrBodyParams($request);
 
-            if (is_subclass_of($classArm, BaseModel::class)) {
+            if ($type instanceof ReflectionUnionType && is_subclass_of($classArm, BaseModel::class)) {
+                // strictify's call() cannot deliver a model instance to a
+                // scalar|BaseModel union parameter, so hydrate it here. The
+                // scalar arms were already tried above.
                 try {
                     return validate((array) $raw, new $classArm);
                 } catch (ValidationException $e) {
-                    $prefix = $type instanceof ReflectionUnionType ? $name.'.' : '';
                     $errors = [];
                     foreach ($e->getErrors() as $path => $messages) {
-                        $errors[$prefix.$path] = $messages;
+                        $errors[$parameter->getName().'.'.$path] = $messages;
                     }
 
                     throw new ValidationException($errors);
                 }
             }
 
+            // A class-typed parameter (a BaseModel or a union of classes) gets
+            // the raw payload, which strictify's call() hydrates or type-checks
             return $raw;
         }
 
-        if (! $found) {
-            if ($parameter->isDefaultValueAvailable()) {
-                return $parameter->getDefaultValue();
-            }
-
-            throw new ValidationException([$name => ["Missing required argument '$name'"]]);
-        }
-
-        $value = $coercionType !== null ? $this->coerce($raw, $coercionType) : $raw;
-        $this->validateConstraints($parameter, $value);
-
-        return $value;
+        throw new NotFoundException(sprintf('No definition for "%s".', $parameter->getName()));
     }
 
     /**
-     * Runs the constraint attributes declared on the parameter (e.g. #[Positive])
-     *
-     * @throws ValidationException - If any constraint fails
+     * Whether any parameter mixes builtin arms with a BaseModel arm, a shape
+     * strictify's call() cannot deliver a model instance for.
      */
-    protected function validateConstraints(ReflectionParameter $parameter, mixed $value): void
+    public function hasScalarModelUnion(): bool
     {
-        if ($value === null) {
-            return;
-        }
-
-        $errors = [];
-        foreach ($parameter->getAttributes() as $attribute) {
-            if (in_array($attribute->getName(), self::NON_CONSTRAINT_FIELDS, true)) {
+        foreach ($this->reflection->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            if (! $type instanceof ReflectionUnionType) {
                 continue;
             }
 
-            $constraint = $attribute->newInstance();
-            if (! $constraint instanceof Field || ! method_exists($constraint, 'validate')) {
-                continue;
+            $builtin = false;
+            $model = false;
+            foreach ($type->getTypes() as $arm) {
+                if (! $arm instanceof ReflectionNamedType) {
+                    continue;
+                }
+
+                if ($arm->isBuiltin()) {
+                    $builtin = true;
+                } elseif (is_subclass_of($arm->getName(), BaseModel::class)) {
+                    $model = true;
+                }
             }
 
-            if ($constraint->validate($value)) {
-                continue;
-            }
-
-            if ($constraint instanceof Constraint) {
-                ErrorMessages::addCustomMessage(
-                    $constraint->message(),
-                    null,
-                    $parameter->getName(),
-                    null,
-                    $value,
-                    $errors,
-                );
-            } else {
-                [$key, $expected] = $constraint->error($value);
-                ErrorMessages::addFieldError($key, null, $parameter->getName(), null, $value, $errors, $expected);
+            if ($builtin && $model) {
+                return true;
             }
         }
 
-        if ($errors !== []) {
-            throw new ValidationException($errors);
+        return false;
+    }
+
+    /**
+     * Resolves every parameter and invokes the callable directly. Used for
+     * handlers with a scalar|BaseModel union parameter, which call() cannot
+     * deliver a model instance for.
+     *
+     * @throws ValidationException - If a required parameter has no value
+     */
+    public function invoke(): mixed
+    {
+        $arguments = [];
+        foreach ($this->reflection->getParameters() as $parameter) {
+            try {
+                $arguments[] = $this->get($parameter->getName(), $parameter);
+            } catch (NotFoundException) {
+                if ($parameter->isDefaultValueAvailable()) {
+                    $arguments[] = $parameter->getDefaultValue();
+                } else {
+                    throw new ValidationException([$parameter->getName() => ['Field is required']]);
+                }
+            }
         }
+
+        return $this->reflection->invokeArgs($arguments);
     }
 
     protected function getClassArm(?\ReflectionType $type): ?string

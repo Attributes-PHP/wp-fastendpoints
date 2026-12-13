@@ -10,7 +10,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "attributes-php/strictify": "^1.2",
+        "attributes-php/strictify": "^1.5",
         "attributes-php/wp-fastendpoints-contracts": "^3.1"
     },
     "suggest": {

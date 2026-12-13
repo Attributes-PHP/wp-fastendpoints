@@ -88,7 +88,7 @@ class ResponseMiddleware extends Middleware
     protected function serialize(mixed $data, string $schemaClass): mixed
     {
         if ($data instanceof BaseModel) {
-            return $data->toDict(useAlias: true);
+            return $data->toDict(useAlias: true, includeNulls: false);
         }
 
         if (is_array($data) && array_is_list($data)) {
@@ -98,7 +98,7 @@ class ResponseMiddleware extends Middleware
         if (is_subclass_of($schemaClass, BaseModel::class)) {
             $model = validate((array) $data, is_object($this->schema) ? $this->schema : new $schemaClass);
 
-            return $model->toDict(useAlias: true);
+            return $model->toDict(useAlias: true, includeNulls: false);
         }
 
         return $data;

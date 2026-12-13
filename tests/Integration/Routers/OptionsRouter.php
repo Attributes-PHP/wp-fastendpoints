@@ -28,7 +28,7 @@ $router->get('default/(?P<urlParam>[\d]+)', function (int $urlParam, int $queryP
     return [
         'urlParam' => $urlParam,
         'queryParam' => $queryParam,
-        'post' => $post->toDict(useAlias: true),
+        'post' => $post->toDict(useAlias: true, includeNulls: false),
     ];
 });
 

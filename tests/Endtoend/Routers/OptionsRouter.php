@@ -32,7 +32,7 @@ $router->endpoint('GET,POST', 'default/(?P<urlParam>[\d]+)', function (
     return [
         'urlParam' => $urlParam,
         'queryParam' => $queryParam,
-        'post' => $post->toDict(useAlias: true),
+        'post' => $post->toDict(useAlias: true, includeNulls: false),
     ];
 });
 

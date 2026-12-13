@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "attributes-php/strictify",
-            "version": "v1.2.0",
+            "version": "v1.5.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Attributes-PHP/strictify.git",
-                "reference": "5fb2f577a720549a74477542138c698d2a16944d"
+                "reference": "8e37a771e5e7965b26dedbf5ff8cda19c20bbac8"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/5fb2f577a720549a74477542138c698d2a16944d",
-                "reference": "5fb2f577a720549a74477542138c698d2a16944d",
+                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/8e37a771e5e7965b26dedbf5ff8cda19c20bbac8",
+                "reference": "8e37a771e5e7965b26dedbf5ff8cda19c20bbac8",
                 "shasum": ""
             },
             "require": {
@@ -45,7 +45,7 @@
             "license": [
                 "MIT"
             ],
-            "description": "Pydantic-inspired PHP library for validating data via type hints at lightning speed",
+            "description": "Type-hint validation library for PHP",
             "keywords": [
                 "attributes",
                 "fast",
@@ -53,9 +53,10 @@
             ],
             "support": {
                 "issues": "https://github.com/Attributes-PHP/strictify/issues",
-                "source": "https://github.com/Attributes-PHP/strictify/tree/v1.2.0"
+                "source": "https://github.com/Attributes-PHP/strictify/tree/v1.5.0"
             },
-            "time": "2026-12-04T17:04:31+00:00"
+            "time": "2026-12-13T21:53:39+00:00",
+            "published-time": "2026-12-13T21:53:52+00:00"
         },
         {
             "name": "attributes-php/wp-fastendpoints-contracts",
@@ -4650,5 +4651,5 @@
         "php": "^8.3"
     },
     "platform-dev": {},
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }

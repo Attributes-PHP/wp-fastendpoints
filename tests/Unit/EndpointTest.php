@@ -486,7 +486,7 @@ test('Handling request with an invalid request payload', function () {
             'errors' => [
                 [
                     'field' => 'missingField',
-                    'reason' => 'Missing required argument \'missingField\'',
+                    'reason' => 'Field is required',
                 ],
             ],
         ]);

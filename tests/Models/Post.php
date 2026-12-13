@@ -34,12 +34,4 @@ class Post extends BaseModel
     public Status $postStatus;
 
     public ?Type $postType = null;
-
-    public function toDict(bool $includeSensitive = false, bool $useAlias = false, string $mode = 'json'): array
-    {
-        return array_filter(
-            parent::toDict($includeSensitive, $useAlias, $mode),
-            static fn (mixed $value): bool => $value !== null,
-        );
-    }
 }
