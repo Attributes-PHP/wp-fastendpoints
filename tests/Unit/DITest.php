@@ -453,6 +453,52 @@ test('Resolves parameter values via the CallConfigs snake aliasGenerator', funct
         ]);
 })->group('di', 'options');
 
+test('generatedName derives the field name from the callable CallConfigs', function () {
+    $endpoint = new Endpoint('GET', '/gen', fn () => null);
+    $mk = static fn (ReflectionFunction $ref) => new class(
+        ['request' => Mockery::mock(WP_REST_Request::class), 'endpoint' => $endpoint],
+        $ref,
+        new Invoker,
+    ) extends LazyLoadParameters {
+        public function nameOf(\ReflectionParameter $parameter): string
+        {
+            return $this->generatedName($parameter);
+        }
+    };
+
+    $ref = new ReflectionFunction(#[CallConfigs(aliasGenerator: 'snake')] fn (int $postId) => $postId);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('post_id');
+
+    $ref = new ReflectionFunction(#[CallConfigs(aliasGenerator: 'camel')] fn (int $post_id) => $post_id);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('postId');
+
+    $ref = new ReflectionFunction(#[CallConfigs(aliasGenerator: 'pascal')] fn (int $post_id) => $post_id);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('PostId');
+
+    $ref = new ReflectionFunction(#[CallConfigs(aliasGenerator: 'kebab')] fn (int $postId) => $postId);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('post-id');
+
+    $ref = new ReflectionFunction(#[CallConfigs(strict: false)] fn (int $postId) => $postId);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('postId');
+
+    $ref = new ReflectionFunction(fn (int $postId) => $postId);
+    expect($mk($ref)->nameOf($ref->getParameters()[0]))->toBe('postId');
+})->group('di', 'options');
+
+test('Scalar-model union handler resolves CallConfigs snake keys', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', #[CallConfigs(aliasGenerator: 'snake')]
+    function (#[Json] int|Post $postId) {
+        return is_int($postId) ? $postId : 'model';
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('is_json_content_type')->andReturn(true);
+    $req->shouldReceive('get_json_params')->andReturn(['post_id' => 5]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 5);
+})->group('di', 'options', 'lazyload');
+
 test('CallConfigs aliasGenerator variants derive the lookup key', function () {
     $cases = [
         'snake' => ['snake', 'post_id'],

@@ -298,7 +298,6 @@ class LazyLoadParameters extends Container
             'camel' => CaseConvert::camel($name),
             'pascal' => CaseConvert::pascal($name),
             'kebab' => CaseConvert::kebab($name),
-            default => $name,
         };
     }
 
