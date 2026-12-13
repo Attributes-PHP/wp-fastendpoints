@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraint;
@@ -420,15 +421,36 @@ test('Uses the default value when the parameter is missing', function () {
 })->group('di', 'static');
 
 test('Resolves parameter value via its Alias attribute', function () {
-    $endpoint = new Endpoint('GET', '/alias', function (#[Query, Alias('post_id')] int $postId) {
+    $endpoint = new Endpoint('GET', '/alias', function (#[Query, Alias('post-id')] int $postId) {
         return $postId;
     });
     $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects()->get_query_params()->andReturn(['post_id' => '10e1']);
+    $req->expects()->get_query_params()->andReturn(['post-id' => '10e1']);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', 100);
+})->group('di', 'options');
+
+test('Resolves parameter values via the CallConfigs snake aliasGenerator', function () {
+    $endpoint = new Endpoint('GET', '/snake', #[CallConfigs(aliasGenerator: 'snake')]
+    function (
+        #[Query]
+        int $postId,
+        #[Query]
+        array $allPosts = [],
+    ) {
+        return ['post_id' => $postId, 'all_posts' => $allPosts];
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_query_params')->andReturn(['post_id' => '10e1', 'all_posts' => '10,20,30']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [
+            'post_id' => 100,
+            'all_posts' => ['10', '20', '30'],
+        ]);
 })->group('di', 'options');
 
 test('Coerces built-in scalar types', function () {

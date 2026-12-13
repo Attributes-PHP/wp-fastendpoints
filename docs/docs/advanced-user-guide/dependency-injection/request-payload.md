@@ -50,6 +50,21 @@ The following is a list of all those type-hints:
 - [*DateTime*](https://www.php.net/manual/en/class.datetime.php)
 - [*DateTimeInterface*](https://www.php.net/manual/en/class.datetimeinterface.php)
 
+### Parameter aliases
+
+By default, a parameter looks up its value under its own name. Declare `#[CallConfigs(aliasGenerator: 'snake')]` on the
+handler to derive every parameter name in snake case instead — handy for WP-style `post_id` params — and use
+`Attributes\Strictify\Fields\Alias` on a single parameter for any other custom name:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+
+$router->get('/posts', #[CallConfigs(aliasGenerator: 'snake')] function (int $postId) {
+    // Looks up the "post_id" url/query parameter
+});
+```
+
 ### Custom classes
 
 For more complex types of data structures we can rely on custom classes. If you know how to write a class you know how

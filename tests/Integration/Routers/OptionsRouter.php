@@ -10,7 +10,7 @@
 
 declare(strict_types=1);
 
-use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Wp\FastEndpoints\Options\Any;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
@@ -32,10 +32,11 @@ $router->get('default/(?P<urlParam>[\d]+)', function (int $urlParam, int $queryP
     ];
 });
 
-$router->get('query', function (
-    #[Query, Alias('post_id')]
+$router->get('query', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Query]
     int $postId,
-    #[Query, Alias('all_posts')]
+    #[Query]
     array $allPosts = [],
 ): array {
     return [
@@ -48,18 +49,21 @@ $router->get('url/(?P<post_id>[\d]+)', function (#[Url] int $post_id): int {
     return $post_id;
 });
 
-$router->get('json', function (#[Json, Alias('post_id')] int $id): int {
-    return $id;
-});
-
-$router->get('body', function (#[Body, Alias('post_id')] int $postId): int {
+$router->get('json', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Json] int $postId): int {
     return $postId;
 });
 
-$router->get('header', function (
-    #[Header, Alias('post_id')]
+$router->get('body', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Body] int $postId): int {
+    return $postId;
+});
+
+$router->get('header', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Header]
     int $postId,
-    #[Header, Alias('all_posts')]
+    #[Header]
     array $allPosts = [],
 ): array {
     return [
@@ -68,10 +72,11 @@ $router->get('header', function (
     ];
 });
 
-$router->get('cookie', function (
-    #[Cookie, Alias('post_id')]
+$router->get('cookie', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Cookie]
     int $postId,
-    #[Cookie, Alias('all_posts')]
+    #[Cookie]
     array $allPosts = [],
 ): array {
     return [
@@ -84,7 +89,8 @@ $router->post('file', function (#[File] array $my_file) {
     return $my_file;
 });
 
-$router->post('any', function (#[Any, Alias('post_id')] int $postId): int {
+$router->post('any', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Any] int $postId): int {
     return $postId;
 });
 

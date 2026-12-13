@@ -12,10 +12,12 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\DI;
 
 use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Container;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Internal\CaseConvert;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Options\From;
 use Attributes\Wp\FastEndpoints\Options\Inject;
@@ -83,7 +85,7 @@ class LazyLoadParameters extends Container
         }
 
         try {
-            return $this->resolved[$name] = $this->resolveParameter($reflection);
+            return $this->resolved[$name] = $this->resolveParameter($reflection, $id);
         } catch (NotFoundException $e) {
             throw $this->resolved[$name] = $e;
         }
@@ -94,7 +96,7 @@ class LazyLoadParameters extends Container
      *
      * @throws NotFoundException - When the parameter has no value available
      */
-    protected function resolveParameter(ReflectionParameter $parameter): mixed
+    protected function resolveParameter(ReflectionParameter $parameter, string|int $id): mixed
     {
         $request = $this->providedParameters['request'];
         $type = $parameter->getType();
@@ -133,7 +135,7 @@ class LazyLoadParameters extends Container
 
                 $source = $fromParams;
                 if ($source === null) {
-                    $value = $this->findInUrlOrQueryParams($request, $this->getLookupKeys($parameter));
+                    $value = $this->findInUrlOrQueryParams($request, $this->getLookupKeys($parameter, $id));
                     if ($value['found']) {
                         return $arm instanceof ReflectionNamedType
                             ? $this->coerce($value['value'], $arm)
@@ -143,7 +145,7 @@ class LazyLoadParameters extends Container
                     continue;
                 }
 
-                foreach ($this->getLookupKeys($parameter) as $key) {
+                foreach ($this->getLookupKeys($parameter, $id) as $key) {
                     if (array_key_exists($key, $source)) {
                         return $arm instanceof ReflectionNamedType ? $this->coerce($source[$key], $arm) : $source[$key];
                     }
@@ -224,7 +226,7 @@ class LazyLoadParameters extends Container
         $arguments = [];
         foreach ($this->reflection->getParameters() as $parameter) {
             try {
-                $arguments[] = $this->get($parameter->getName(), $parameter);
+                $arguments[] = $this->get($this->generatedName($parameter), $parameter);
             } catch (NotFoundException) {
                 if ($parameter->isDefaultValueAvailable()) {
                     $arguments[] = $parameter->getDefaultValue();
@@ -250,20 +252,54 @@ class LazyLoadParameters extends Container
     }
 
     /**
-     * The keys used to look up a parameter value: the #[Alias] name first,
-     * then the parameter name itself.
+     * The keys used to look up a parameter value: the field name strictify's
+     * call() derived for the parameter (its #[Alias] or the #[CallConfigs]
+     * aliasGenerator of the callable) first, then the parameter's own #[Alias]
+     * and name.
      *
      * @return array<string>
      */
-    protected function getLookupKeys(ReflectionParameter $parameter): array
+    protected function getLookupKeys(ReflectionParameter $parameter, string|int $id): array
     {
-        $keys = [$parameter->getName()];
-        $aliasAttributes = $parameter->getAttributes(Alias::class);
-        if ($aliasAttributes !== []) {
-            array_unshift($keys, $aliasAttributes[0]->newInstance()->name);
+        $keys = [];
+        if (is_string($id)) {
+            $keys[] = $id;
         }
 
+        $aliasAttributes = $parameter->getAttributes(Alias::class);
+        if ($aliasAttributes !== []) {
+            $keys[] = $aliasAttributes[0]->newInstance()->name;
+        }
+
+        $keys[] = $parameter->getName();
+
         return array_values(array_unique($keys));
+    }
+
+    /**
+     * The field name the #[CallConfigs] aliasGenerator of the callable derives
+     * from the parameter name, mirroring how strictify's call() names it.
+     */
+    protected function generatedName(ReflectionParameter $parameter): string
+    {
+        $name = $parameter->getName();
+        $attributes = $this->reflection->getAttributes(CallConfigs::class);
+        if ($attributes === []) {
+            return $name;
+        }
+
+        $generator = $attributes[0]->getArguments()['aliasGenerator'] ?? null;
+        if (! is_string($generator)) {
+            return $name;
+        }
+
+        return match (strtolower($generator)) {
+            'snake' => CaseConvert::snake($name),
+            'camel' => CaseConvert::camel($name),
+            'pascal' => CaseConvert::pascal($name),
+            'kebab' => CaseConvert::kebab($name),
+            default => $name,
+        };
     }
 
     protected function getFromParams(ReflectionParameter $parameter, WP_REST_Request $request): ?array
