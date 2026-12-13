@@ -288,12 +288,12 @@ class LazyLoadParameters extends Container
             return $name;
         }
 
-        $generator = $attributes[0]->getArguments()['aliasGenerator'] ?? null;
-        if (! is_string($generator)) {
+        $generator = $attributes[0]->newInstance()->getAliasGenerator();
+        if ($generator === null) {
             return $name;
         }
 
-        return match (strtolower($generator)) {
+        return match ($generator) {
             'snake' => CaseConvert::snake($name),
             'camel' => CaseConvert::camel($name),
             'pascal' => CaseConvert::pascal($name),

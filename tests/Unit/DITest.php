@@ -453,6 +453,30 @@ test('Resolves parameter values via the CallConfigs snake aliasGenerator', funct
         ]);
 })->group('di', 'options');
 
+test('CallConfigs aliasGenerator variants derive the lookup key', function () {
+    $cases = [
+        'snake' => ['snake', 'post_id'],
+        'camel' => ['camel', 'postId'],
+        'pascal' => ['pascal', 'PostId'],
+        'kebab' => ['kebab', 'post-id'],
+    ];
+
+    foreach ($cases as $generator => [, $key]) {
+        $endpoint = new Endpoint('GET', '/gen', match ($generator) {
+            'snake' => #[CallConfigs(aliasGenerator: 'snake')] fn (#[Query] int $postId) => $postId,
+            'camel' => #[CallConfigs(aliasGenerator: 'camel')] fn (#[Query] int $postId) => $postId,
+            'pascal' => #[CallConfigs(aliasGenerator: 'pascal')] fn (#[Query] int $postId) => $postId,
+            'kebab' => #[CallConfigs(aliasGenerator: 'kebab')] fn (#[Query] int $postId) => $postId,
+        });
+        $req = Mockery::mock(WP_REST_Request::class);
+        $req->shouldReceive('get_query_params')->andReturn([$key => '10']);
+
+        expect($endpoint->callback($req))
+            ->toBeInstanceOf(WP_REST_Response::class)
+            ->toHaveProperty('data', 10);
+    }
+})->group('di', 'options');
+
 test('Coerces built-in scalar types', function () {
     $endpoint = new Endpoint('GET', '/coerce', function (bool $flag, string $name, float $price) {
         return [$flag, $name, $price];
