@@ -57,7 +57,7 @@ class LazyLoadParameters extends Container
         protected ReflectionFunctionAbstract $reflection,
         protected Invoker $invoker,
     ) {
-        parent::__construct($providedParameters);
+        parent::__construct();
     }
 
     /**
@@ -73,6 +73,22 @@ class LazyLoadParameters extends Container
     {
         if (! $reflection instanceof ReflectionParameter) {
             throw new NotFoundException(sprintf('No definition for "%s".', $id));
+        }
+
+        // Static resources resolve by type, whatever the parameter is named
+        $type = $reflection->getType();
+        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
+
+        if ($typeName === WP_REST_Request::class) {
+            return $this->providedParameters['request'];
+        }
+
+        if ($typeName === WP_REST_Response::class && isset($this->providedParameters['response'])) {
+            return $this->providedParameters['response'];
+        }
+
+        if ($typeName === Endpoint::class) {
+            return $this->providedParameters['endpoint'];
         }
 
         $name = $reflection->getName();
@@ -100,19 +116,6 @@ class LazyLoadParameters extends Container
     {
         $request = $this->providedParameters['request'];
         $type = $parameter->getType();
-        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
-
-        if ($typeName === WP_REST_Request::class) {
-            return $request;
-        }
-
-        if ($typeName === WP_REST_Response::class && isset($this->providedParameters['response'])) {
-            return $this->providedParameters['response'];
-        }
-
-        if ($typeName === Endpoint::class) {
-            return $this->providedParameters['endpoint'];
-        }
 
         $injectAttributes = $parameter->getAttributes(Inject::class);
         if ($injectAttributes !== []) {
