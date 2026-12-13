@@ -322,6 +322,48 @@ test('Invalid union model payload prefixes field errors with the parameter name'
         ]);
 })->group('di', 'validation', 'lazyload');
 
+test('Scalar-model union handlers fall back to declared defaults and required errors', function (
+    array $json,
+    array $query,
+    mixed $expected,
+) {
+    $endpoint = new Endpoint('POST', '/lazyload', function (
+        #[Json]
+        int|Post $post,
+        int $required,
+        string $note = 'default-note',
+    ) {
+        return ['post' => is_int($post) ? $post : 'model', 'required' => $required, 'note' => $note];
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('is_json_content_type')->andReturn(true);
+    $req->shouldReceive('get_json_params')->andReturn($json);
+    $req->shouldReceive('get_url_params')->andReturn([]);
+    $req->shouldReceive('get_query_params')->andReturn($query);
+
+    $result = $endpoint->callback($req);
+    if ($result instanceof WpError) {
+        expect($result)
+            ->toHaveProperty('code', 422)
+            ->toHaveProperty('data', ['status' => 422, 'errors' => $expected]);
+    } else {
+        expect($result)
+            ->toBeInstanceOf(WP_REST_Response::class)
+            ->toHaveProperty('data', $expected);
+    }
+})->with([
+    'missing required param' => [
+        ['post_author' => 1, 'post_title' => 'T', 'post_status' => 'publish'],
+        [],
+        [['field' => 'required', 'reason' => 'Field is required']],
+    ],
+    'defaults apply' => [
+        ['post_author' => 1, 'post_title' => 'T', 'post_status' => 'publish'],
+        ['required' => '3'],
+        ['post' => 'model', 'required' => 3, 'note' => 'default-note'],
+    ],
+])->group('di', 'validation', 'lazyload');
+
 test('Hydrates model from body params when the request is not json', function () {
     $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
         return $post->toDict(useAlias: true, includeNulls: false);
