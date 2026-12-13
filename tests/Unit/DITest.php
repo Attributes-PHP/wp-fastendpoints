@@ -577,6 +577,19 @@ test('LazyLoadParameters throws NotFoundException for missing values and model p
         ->toThrow(NotFoundException::class);
 })->group('di', 'lazyload');
 
+test('DNF intersection arms are skipped during parameter resolution', function () {
+    $endpoint = new Endpoint('GET', '/dnf', function ((Countable&ArrayAccess)|int $value) {
+        return $value;
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->shouldReceive('get_url_params')->andReturn(['value' => '7']);
+    $req->shouldReceive('get_query_params')->andReturn([]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 7);
+})->group('di', 'lazyload');
+
 // Parameter constraints
 
 test('Parameter constraint attributes are enforced', function (string $value) {
