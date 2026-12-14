@@ -418,11 +418,7 @@ class Endpoint implements EndpointInterface
             try {
                 $result = $this->getInvoker()->call($handler, $dependencies);
             } catch (ValidationException $e) {
-                $errors = [];
-                foreach ($e->getErrors() as $field => $messages) {
-                    $errors[] = ['field' => $field, 'reason' => implode(', ', $messages)];
-                }
-                $result = new WpError(422, $e->getMessage(), ['errors' => $errors]);
+                $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
             } catch (StrictifyThrowable|Exception $e) {
                 $result = new WpError(500, $e->getMessage());

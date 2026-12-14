@@ -476,10 +476,7 @@ test('Handling request with an invalid request payload', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                [
-                    'field' => 'missingField',
-                    'reason' => 'Field is required',
-                ],
+                'missingField' => ['Field is required'],
             ],
         ]);
 })->group('endpoint', 'callback');
