@@ -53,7 +53,7 @@ class Post extends BaseModel /* (2) */
 1. Allows looking up for *snake* case properties e.g. post_author.
    More options at [Attributes-PHP/strictify »](https://strictify.attributes-php.com/guides/validating-payloads/)
 2. Allow us to convert this instance into a dictionary via `$instance->toDict()`
-3. Supports any [strictify constraint](https://strictify.attributes-php.com/reference/constraints/)
+3. Supports any [strictify constraint](https://strictify.attributes-php.com/constraints/)
 
 ## Create a post
 
@@ -94,13 +94,12 @@ A great thing of dependency injection is that you only type what you need. And i
 
 ```php title="Api/Routers/Posts.php"
 <?php
-use Attributes\Strictify\CallConfigs;
-use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Constraints\Digit;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] /* (1) */ int $ID) {
-    $post = get_post($ID);
+$router->get('(?P<ID>[\d]+)', function (#[Digit] /* (1) */ string $ID) {
+    $post = get_post((int) $ID);
 
     return $post ?: new WpError(404, 'Post not found'); /* (2) */
 })
@@ -108,17 +107,17 @@ $router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive
     ->hasCap('read');
 ```
 
-1. Endpoint arguments support any [strictify constraint](https://strictify.attributes-php.com/reference/constraints/),
-   applied to the value the handler receives. `#[CallConfigs(strict: false)]` asks strictify to coerce the request
-   value to the type-hint: WordPress hands over `\d` url matches as strings, so without it `int $ID` would reject
-   `'10'`. See [strict by default]()
+1. Endpoint arguments support any [strictify constraint](https://strictify.attributes-php.com/constraints/),
+   applied to the value the handler receives. Handlers are [strict by default](), so a `\d` url match arrives as the
+   `string` WordPress hands over, `#[Digit]` rejects anything that isn't digits, and the handler casts the value
+   where it needs the post ID
 2. [WpError](https://github.com/Attributes-PHP/wp-fastendpoints/blob/main/src/Helpers/WpError.php) is simply a subclass
    of WP_Error which automatically set's the HTTP status code on the response data as well
 
 When a request is received, the following happens:
 
 1. First, we ensure the user has the [_read_](https://wordpress.org/documentation/article/roles-and-capabilities/#read) capability
-2. Second, we ensure that the ID parameter is an integer. By default, built-in type-hints lookup for
+2. Second, we ensure that the ID parameter is a string of digits. By default, built-in type-hints lookup for
    the data in the following order: 1) [*get_url_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_url_params/)
    and then 2) [*get_query_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_query_params/)
 3. Lastly, if neither WP_Error or WP_REST_Response is returned by the handler, the `returns(Post::class)` will ensure
@@ -132,13 +131,12 @@ case a blog post.
 
 ```php title="Api/Routers/Posts.php"
 <?php
-use Attributes\Strictify\CallConfigs;
-use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Constraints\Digit;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->delete('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
-    return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
+$router->delete('(?P<ID>[\d]+)', function (#[Digit] string $ID) {
+    return wp_delete_post((int) $ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
     ->hasCap('delete_post', '<ID>');
@@ -155,8 +153,7 @@ to successfully trigger this endpoint.
 
 declare(strict_types=1);
 
-use Attributes\Strictify\CallConfigs;
-use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Constraints\Digit;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Router;
 use MyPlugin\Api\Models\Post;
@@ -171,16 +168,16 @@ $router->post('/', function (Post $post, WP_REST_Response $response) {
 })
     ->hasCap('publish_posts');
 
-$router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
-    $post = get_post($ID);
+$router->get('(?P<ID>[\d]+)', function (#[Digit] string $ID) {
+    $post = get_post((int) $ID);
 
     return $post ?: new WpError(404, 'Post not found');
 })
     ->returns(Post::class)
     ->hasCap('read');
 
-$router->delete('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
-    return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
+$router->delete('(?P<ID>[\d]+)', function (#[Digit] string $ID) {
+    return wp_delete_post((int) $ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
     ->hasCap('delete_post', '<ID>');

@@ -6,9 +6,8 @@ When building an API sometimes we might want to return a response directly to th
 
 ```php
 <?php
-use Attributes\Strictify\CallConfigs;
-$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
-    return get_post($ID);
+$router->get('/posts/(?P<ID>[\d]+)', function (string $ID) {
+    return get_post((int) $ID);
 })
 ->returns(Post::class); /* (1) */
 ```
@@ -30,10 +29,9 @@ To avoid those scenarios we can either return a WP_Error or a WP_REST_Response.
 
     ```php
     <?php
-use Attributes\Strictify\CallConfigs;
-    $router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
-        $post = get_post($ID);
-        return $post ?: new WP_REST_Response("No posts found", 404);
+    $router->get('/posts/(?P<ID>[\d]+)', function (string $ID) {
+        $post = get_post((int) $ID);
+        return $post ?: new WP_REST_Response('No posts found', 404);
     })
     ->returns(Post::class);  // This will not be triggered if no posts are found
     ```
@@ -43,10 +41,9 @@ use Attributes\Strictify\CallConfigs;
 
     ```php
     <?php
-use Attributes\Strictify\CallConfigs;
-    $router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
-        $post = get_post($ID);
-        return $post ?: new WpError(404, "No posts found");
+    $router->get('/posts/(?P<ID>[\d]+)', function (string $ID) {
+        $post = get_post((int) $ID);
+        return $post ?: new WpError(404, 'No posts found');
     })
     ->returns(Post::class);  // This will not be triggered if no posts are found
     ```
