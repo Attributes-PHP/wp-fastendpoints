@@ -14,10 +14,9 @@ With dependency injection our endpoints do look much cleaner ✨🧹
 
     ```php
     <?php
-use Attributes\Strictify\CallConfigs;
     // We only need the ID. So we type $ID
-    $router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
-        return get_post($ID);
+    $router->get('/posts/(?P<ID>[\d]+)', function (string $ID) {
+        return get_post((int) $ID);
     });
 
     // We don't need anything. So no arguments are defined :D
