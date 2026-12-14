@@ -263,10 +263,9 @@ test('Reports a class type-hint it cannot hydrate', function () {
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('data', [
             'status' => 422,
-            'errors' => [[
-                'field' => 'payload',
-                'reason' => 'Unable to hydrate payload: class type-hints must extend Attributes\Strictify\BaseModel',
-            ]],
+            'errors' => [
+                'payload' => ['Unable to hydrate payload: class type-hints must extend Attributes\Strictify\BaseModel'],
+            ],
         ]);
 })->group('di', 'validation');
 
@@ -316,7 +315,7 @@ test('Unable to find parameter', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                ['field' => 'missing', 'reason' => 'Field is required'],
+                'missing' => ['Field is required'],
             ],
         ]);
 })->group('di', 'lazyload');
@@ -330,7 +329,7 @@ test('Rejects a request value that does not match the type-hint', function () {
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('data', [
             'status' => 422,
-            'errors' => [['field' => 'id', 'reason' => 'Must be integer']],
+            'errors' => ['id' => ['Must be integer']],
         ]);
 })->group('di', 'lazyload');
 

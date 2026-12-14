@@ -281,12 +281,11 @@ test('Response data not matching the schema', function () {
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('code', 500)
         ->toHaveProperty('message', 'Invalid response')
-        ->and($result->data['status'])
-        ->toBe(500)
-        ->and($result->data['errors'])
+        ->and($result->data)
         ->toBe([
-            ['field' => 'post_author', 'reason' => 'Field is required'],
-            ['field' => 'post_title', 'reason' => 'Field is required'],
-            ['field' => 'post_status', 'reason' => 'Field is required'],
+            'status' => 500,
+            'post_author' => ['Field is required'],
+            'post_title' => ['Field is required'],
+            'post_status' => ['Field is required'],
         ]);
 })->group('response', 'middleware');
