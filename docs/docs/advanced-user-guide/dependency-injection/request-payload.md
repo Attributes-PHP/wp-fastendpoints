@@ -7,16 +7,39 @@ you can validate that data via type-hinting.
 
 ### Built-in type-hints
 
-By default, when you rely on built-in PHP types, DateTime, DateTimeInterface or when no type-hint is used,
-WP-FastEndpoints will look for the data in the url or in the query parameters, in this order. However, if desired this
-behaviour can be changed via *#[Attributes]*.
+By default, when you rely on built-in PHP types or when no type-hint is used, WP-FastEndpoints will look for the
+data in the url or in the query parameters, in this order. However, if desired this behaviour can be changed via
+*#[Attributes]*.
+
+### Strict by default
+
+Handlers are strict, like models: the value has to match the type-hint. WordPress hands over url, query, header,
+cookie and form values as strings, so a route such as `(?P<ID>[\d]+)` filled into `int $ID` reports
+`Must be integer` for the string `'10'` instead of coercing it.
+
+Declare `#[CallConfigs(strict: false)]` on the handler to let strictify coerce the request values to the
+type-hints it declares:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+
+$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+    // Your logic
+});
+```
+
+JSON payloads are typed by the client, so the same handler stays strict there: an `int` property fed by a JSON
+string is a client error, not something to coerce.
 
 
 === "Looks-up for URL or query parameter"
 
     ```php
     <?php
-    $router->get('/posts', function (int $ID) {
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/posts', #[CallConfigs(strict: false)] function (int $ID) {
         // Your logic
     });
     ```
@@ -28,9 +51,10 @@ behaviour can be changed via *#[Attributes]*.
 
     ```php
     <?php
+    use Attributes\Strictify\Fields\Alias;
     use Attributes\Wp\FastEndpoints\Options\Header;
 
-    $router->get('/user', function (#[Header('Authorization')] string $token) {
+    $router->get('/user', function (#[Header, Alias('authorization')] string $token) {
         // Your logic
     });
     ```
@@ -46,8 +70,40 @@ The following is a list of all those type-hints:
 - callable
 - array
 - object
-- [*DateTime*](https://www.php.net/manual/en/class.datetime.php)
-- [*DateTimeInterface*](https://www.php.net/manual/en/class.datetimeinterface.php)
+
+#### Matching the field name
+
+A parameter reads the payload entry named exactly after it, so `int $post_id` picks up `post_id` and
+`int $postId` picks up `postId`. Two attributes bend that rule, and they're not only for built-in type-hints: a
+class type-hint honours them as well.
+
+For a single parameter, `#[Alias]` names the entry to read:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Fields\Alias;
+
+$router->get('(?P<post_id>[\d]+)', #[CallConfigs(strict: false)] function (#[Alias('post_id')] int $postId) {
+    // Your logic
+});
+```
+
+To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+
+$router->get('(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake', strict: false)] function (int $postId) {
+    // $postId reads post_id
+});
+```
+
+`aliasGenerator` accepts `snake`, `camel`, `kebab` or `pascal`. The same attribute also turns on the
+`strToLower`, `strToUpper` and `stripWhitespace` normalizations strictify applies before validating a value, and
+carries `strict`, described above. See
+[strictify's call reference](https://strictify.attributes-php.com/reference/functions/) for the full list.
 
 ### Custom classes
 
@@ -59,10 +115,16 @@ JSON or body of the current request. However, as with built-in type-hints, this 
 
 ```php
 <?php
-class HelloWorld {
+use Attributes\Strictify\BaseModel;
+
+class HelloWorld extends BaseModel {
     public string $name;
 }
 ```
+
+!!! tip
+    Custom classes must extend `Attributes\Strictify\BaseModel`: those are the ones that WP-FastEndpoints hydrates and
+    validates. Built-in type-hints and the special classes below don't need it.
 
 
 === "Looks-up for JSON or body parameters"
@@ -93,32 +155,32 @@ class HelloWorld {
 
 #### How to type-hint arrays?
 
-Unfortunately, PHP doesn't provide a way to properly type-hint array's. Dictionaries aren't an issue because custom classes
-can be used, but for sequenced arrays is a bit more tricky.
-
-To solve this issue, WP-FastEndpoints assumes that any [*ArrayObject*](https://www.php.net/manual/en/class.arrayobject.php)
-child class should be considered a *typed-hint* array. However, to actually type-hint that array a property name `$type`
-with a type-hint needs to be specified in the class. Otherwise, an array of `mixed` is assumed.
+PHP doesn't provide a way to properly type-hint an array's elements. Model the array as a property of a model and let
+[strictify's array shapes](https://strictify.attributes-php.com/reference/fields/) do the rest:
 
 ```php
 <?php
-class HelloArr extends ArrayObject {
-    public Hello $type;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\{Dict, Sequence};
+use const Attributes\Strictify\{T_INT, T_STRING};
+
+class SayHello extends BaseModel {
+    #[Sequence(of: T_STRING)]           // ['Andre', 'Gil']
+    public array $names;
+
+    #[Sequence(of: HelloWorld::class)]  // [['name' => 'Andre']]
+    public array $hellos;
+
+    #[Dict(key: T_INT, of: T_STRING)]   // [1 => 'Andre', 2 => 'Gil']
+    public array $namesById;
 }
 
-$router->get('/say-hello', function (HelloArr $allHellos) {
-    foreach ($allHellos as $hello) {
-        echo "Hello $hello->name!";   
+$router->get('/say-hello', function (SayHello $payload) {
+    foreach ($payload->hellos as $hello) {
+        echo "Hello $hello->name!";
     }
 });
 ```
-
-!!! tip
-    [attributes-php/validation](https://packagist.org/packages/Attributes-PHP/validation) provides some typed-arrays,
-    like: 1) [*BoolArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/BoolArr.php),
-    2) [*IntArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/IntArr.php),
-    3) [*StrArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/StrArr.php) and
-    [others](https://github.com/Attributes-PHP/validation/tree/main/src/Types).
 
 ### Special classes
 
@@ -167,7 +229,9 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/required', function (int $id) {
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/required', #[CallConfigs(strict: false)] function (int $id) {
         return $id;
     });
     ```
@@ -179,7 +243,9 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/optional', function (int $id = 0) {
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/optional', #[CallConfigs(strict: false)] function (int $id = 0) {
         return $id;
     });
     ```
