@@ -40,9 +40,11 @@ test('Default option', function (bool $isJson) {
             'urlParam' => 10,
             'queryParam' => 11,
             'post' => [
+                'ID' => 10,
                 'post_author' => 15,
                 'post_title' => 'My title',
                 'post_status' => 'publish',
+                'post_type' => 'post',
             ],
         ]);
 })
@@ -64,7 +66,7 @@ test('Query option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('query')
@@ -127,7 +129,7 @@ test('Header option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('header')
@@ -147,7 +149,7 @@ test('Cookie option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('cookie')

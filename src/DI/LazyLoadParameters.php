@@ -1,7 +1,8 @@
 <?php
 
 /**
- * Holds logic to lazy load function parameters needed for the Attributes\Validation\Validator->validateCallable
+ * Holds the dependencies container that resolves the parameters of an endpoint
+ * or middleware from the current request
  *
  * @license MIT
  */
@@ -10,213 +11,250 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\DI;
 
-use ArrayObject;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Container;
+use Attributes\Strictify\Exceptions\NotFoundException;
+use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Options\From;
+use Attributes\Wp\FastEndpoints\Options\Inject;
 use ReflectionAttribute;
-use ReflectionFunctionAbstract;
 use ReflectionNamedType;
 use ReflectionParameter;
+use ReflectionProperty;
 use ReflectionUnionType;
 use WP_REST_Request;
+use WP_REST_Response;
 
 /**
- * Class to lazy load function parameters for Attributes\Validation\Validator->validateCallable.
+ * Dependencies source handed to attributes-php/strictify's call().
+ *
+ * strictify asks for a parameter by its field name, handing over its
+ * reflection. This container answers with the WordPress resources, the
+ * #[Inject] injectables and the request payload, honouring the From option
+ * attributes. Anything it doesn't hold is a NotFoundException, which leaves
+ * the parameter to strictify: its default value, its constraints and its own
+ * field errors.
+ *
+ * Values are handed over untouched: strictify is strict by default, so a
+ * request value that doesn't match the type-hint is a field error. A callable
+ * that wants the request values coerced declares #[CallConfigs(strict: false)].
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */
-class LazyLoadParameters extends ArrayObject
+class LazyLoadParameters extends Container
 {
-    protected ReflectionFunctionAbstract $reflection;
-
-    protected WP_REST_Request $request;
-
-    protected ?int $currentIndex = null;
-
-    protected array $fromParams = [];
-
-    public function __construct(ReflectionFunctionAbstract $reflection, WP_REST_Request $request, array $resolvedData)
-    {
-        $this->reflection = $reflection;
-        $this->request = $request;
-        parent::__construct($resolvedData);
-    }
-
-    public function offsetExists($key): bool
-    {
-        if (is_numeric($key)) {
-            $this->currentIndex = (int) $key;
-
-            return parent::offsetExists($key);
-        }
-
-        return $this->find($key);
-    }
-
-    public function offsetGet($key): mixed
-    {
-        if (is_numeric($key)) {
-            $this->currentIndex = (int) $key;
-
-            return parent::offsetGet($key);
-        }
-
-        $this->find($key);
-
-        return parent::offsetGet($key);
+    /**
+     * @param  array{request: WP_REST_Request, response?: WP_REST_Response, endpoint?: Endpoint}  $providedParameters  Known dependencies.
+     * @param  Invoker  $invoker  Invoker used to resolve #[Inject] injectables.
+     */
+    public function __construct(
+        protected array $providedParameters,
+        protected Invoker $invoker,
+    ) {
+        parent::__construct();
     }
 
     /**
-     * Looks up for a given parameter by name/alias according to the type-hint.
-     * If found, stores it via parent::offsetSet.
+     * @param  string|int  $id  The field name the parameter reads its value from.
+     * @param  ReflectionParameter|ReflectionProperty  $reflection  The declaration being resolved.
+     * @return mixed The value of the parameter.
      *
-     * @param  $key  - the parameter name to look for
-     * @return bool - true if found or false otherwise
+     * @throws ValidationException - If the parameter value cannot be built
+     * @throws NotFoundException - If the request holds no value for the parameter
      */
-    protected function find($key): bool
+    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
     {
-        if (parent::offsetExists($key)) {
-            return true;
+        // A model resolves the properties its payload leaves empty from this
+        // container. Their absence is not an error: strictify falls back to
+        // the declared default and then to its own required-field error.
+        if (! $reflection instanceof ReflectionParameter || ! is_string($id)) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $id));
         }
 
-        $allParameters = $this->reflection->getParameters();
-        $parameter = $allParameters[$this->currentIndex];
-        $fromParams = $this->getFromParams($parameter);
+        return $this->resolveParameter($id, $reflection);
+    }
 
-        if ($this->isToFindParamByKey($parameter)) {
-            return $this->findParamByKey($fromParams, $key, $parameter->getType());
+    /**
+     * @throws ValidationException - If the parameter value cannot be built
+     * @throws NotFoundException - If the request holds no value for the parameter
+     */
+    protected function resolveParameter(string $fieldName, ReflectionParameter $parameter): mixed
+    {
+        $type = $parameter->getType();
+        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
+
+        if ($typeName === WP_REST_Request::class) {
+            return $this->providedParameters['request'];
         }
 
-        $parameterType = $parameter->getType();
-        if (! $parameterType instanceof ReflectionUnionType) {
-            return $this->findParam($fromParams, $key);
+        if ($typeName === WP_REST_Response::class && isset($this->providedParameters['response'])) {
+            return $this->providedParameters['response'];
         }
 
-        foreach ($parameterType->getTypes() as $type) {
-            if ($type->isBuiltin()) {
-                if (! $this->findParamByKey($fromParams, $key, $type)) {
-                    continue;
-                }
+        if ($typeName === Endpoint::class && isset($this->providedParameters['endpoint'])) {
+            return $this->providedParameters['endpoint'];
+        }
 
-                return true;
+        $injectAttributes = $parameter->getAttributes(Inject::class);
+        if ($injectAttributes !== []) {
+            return $this->invoker->resolveInjectable(
+                $injectAttributes[0]->newInstance(),
+                $parameter,
+                $this->providedParameters,
+            );
+        }
+
+        return $this->resolvePayload($fieldName, $parameter);
+    }
+
+    /**
+     * Resolves a parameter from the request payload.
+     *
+     * Built-in type-hints read the single entry named after the parameter, in
+     * the url or in the query parameters by default. Class type-hints take the
+     * whole payload instead, which strictify hydrates when it's a BaseModel.
+     *
+     * @return mixed The raw payload of the parameter.
+     *
+     * @throws ValidationException - If the parameter type-hint cannot be hydrated
+     * @throws NotFoundException - If the request holds no value for the parameter
+     */
+    protected function resolvePayload(string $fieldName, ReflectionParameter $parameter): mixed
+    {
+        $request = $this->providedParameters['request'];
+        $fromParams = $this->getFromParams($parameter, $request);
+
+        if (! $parameter->hasType() || $this->hasBuiltinType($parameter)) {
+            $allParams = $fromParams ?? $this->getUrlOrQueryParams($request);
+            if (array_key_exists($fieldName, $allParams)) {
+                return $allParams[$fieldName];
             }
-
-            $this->findParam($fromParams, $key);
         }
 
-        return parent::offsetExists($key);
-    }
-
-    /**
-     * Looks up for a parameter by key. If found, saves it via parent::offsetSet
-     *
-     * @param  array|null  $fromParams  - The parameters the user wants we rely on, if set, otherwise null is provided
-     * @param  mixed  $key  - The key to look for
-     * @param  ?ReflectionNamedType  $type  - The property type-hint in question, or null if none.
-     * @return bool - true if found or false otherwise
-     */
-    protected function findParamByKey(?array $fromParams, mixed $key, ?ReflectionNamedType $type): bool
-    {
-        $allParams = $fromParams ?? $this->getUrlOrQueryParams($key);
-        if (! array_key_exists($key, $allParams)) {
-            return false;
+        if (! $this->hasClassType($parameter)) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $fieldName));
         }
 
-        $value = $this->parseBuiltinParamValue($allParams[$key], $type);
-        parent::offsetSet($key, $value);
-
-        return true;
-    }
-
-    /**
-     * Looks up for a parameter. If found it stores it via parent::offsetSet
-     *
-     * @param  array|null  $fromParams  - The parameters the user wants we rely on, if set, otherwise null is provided
-     * @param  mixed  $key  - The key to look for
-     * @return bool - true if found or false otherwise
-     */
-    protected function findParam(?array $fromParams, mixed $key): bool
-    {
-        $allParams = $fromParams ?? $this->getJsonOrBodyParams();
-        parent::offsetSet($key, $allParams);
-
-        return true;
-    }
-
-    /**
-     * Parses a built-in value
-     *
-     * @param  mixed  $value  - The value to be parsed
-     * @param  ?ReflectionNamedType  $type  - The property type-hint in question, or null if none.
-     */
-    protected function parseBuiltinParamValue(mixed $value, ?ReflectionNamedType $type): mixed
-    {
-        if (! $type || ! $type->isBuiltin()) {
-            return $value;
+        $allParams = $fromParams ?? $this->getJsonOrBodyParams($request);
+        if ($allParams === [] && $parameter->isDefaultValueAvailable()) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $fieldName));
         }
 
-        $name = $type->getName();
-        if ($name !== 'array' && $name !== 'object') {
-            return $value;
-        }
-
-        if (is_array($value) || is_object($value)) {
-            return $value;
-        }
-
-        $value = (string) $value;
-
-        return explode(',', $value);
-    }
-
-    /**
-     * Retrieves the parameters that the user wants to use for the request
-     *
-     * @return array|null - A list of parameters to be used or null if nothing specified
-     */
-    protected function getFromParams(ReflectionParameter $parameter): ?array
-    {
-        $allFrom = $parameter->getAttributes(From::class, ReflectionAttribute::IS_INSTANCEOF);
-        if (! $allFrom) {
-            return null;
-        }
-
-        $allParams = [];
-        foreach ($allFrom as $from) {
-            $fromParams = $this->fromParams[$from->getName()] ?? $from->newInstance()->getParams($this->request);
-            $allParams = array_merge($fromParams, $allParams);
+        // A class strictify can't hydrate would only reach the handler as a
+        // raw array and make the engine raise a TypeError on a library line.
+        if (! $this->isHydratable($parameter)) {
+            throw new ValidationException([
+                $fieldName => ["Unable to hydrate $fieldName: class type-hints must extend ".BaseModel::class],
+            ]);
         }
 
         return $allParams;
     }
 
-    protected function isToFindParamByKey(ReflectionParameter $parameter): bool
+    /**
+     * Whether the parameter type-hint names a BaseModel. A class that does not
+     * exist is reported by strictify itself, before the value is resolved.
+     */
+    protected function isHydratable(ReflectionParameter $parameter): bool
     {
-        return (
-            ! $parameter->hasType()
-            || $parameter->getType() instanceof ReflectionNamedType
-            && $parameter->getType()->isBuiltin()
-        );
-    }
-
-    protected function getUrlOrQueryParams(mixed $key): array
-    {
-        $urlParams = $this->request->get_url_params();
-        if (array_key_exists($key, $urlParams)) {
-            return $urlParams;
-        }
-        $queryParams = $this->request->get_query_params();
-        if (array_key_exists($key, $queryParams)) {
-            return $queryParams;
+        foreach ($this->getClassTypeNames($parameter) as $className) {
+            if (is_subclass_of($className, BaseModel::class)) {
+                return true;
+            }
         }
 
-        return $urlParams + $queryParams;
+        return false;
     }
 
-    protected function getJsonOrBodyParams(): array
+    /**
+     * Whether the parameter reads a single payload entry, which is the case for
+     * built-in type-hints. Class type-hints read the whole payload instead.
+     */
+    protected function hasBuiltinType(ReflectionParameter $parameter): bool
     {
-        $allParams = $this->request->is_json_content_type()
-            ? $this->request->get_json_params()
-            : $this->request->get_body_params();
+        $type = $parameter->getType();
+        if ($type === null) {
+            return false;
+        }
+
+        $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+        foreach ($types as $armType) {
+            if ($armType instanceof ReflectionNamedType && $armType->isBuiltin()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the parameter accepts a custom class, e.g. a BaseModel.
+     */
+    protected function hasClassType(ReflectionParameter $parameter): bool
+    {
+        return $this->getClassTypeNames($parameter) !== [];
+    }
+
+    /**
+     * The class names of the parameter type-hint, in declaration order.
+     *
+     * @return array<string>
+     */
+    protected function getClassTypeNames(ReflectionParameter $parameter): array
+    {
+        $type = $parameter->getType();
+        if ($type === null) {
+            return [];
+        }
+
+        $classNames = [];
+        $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
+        foreach ($types as $armType) {
+            if ($armType instanceof ReflectionNamedType && ! $armType->isBuiltin()) {
+                $classNames[] = $armType->getName();
+            }
+        }
+
+        return $classNames;
+    }
+
+    /**
+     * Retrieves the payload that the user wants to use for the request.
+     *
+     * @return array|null - A list of parameters to be used or null if nothing specified
+     */
+    protected function getFromParams(ReflectionParameter $parameter, WP_REST_Request $request): ?array
+    {
+        $allFrom = $parameter->getAttributes(From::class, ReflectionAttribute::IS_INSTANCEOF);
+        if ($allFrom === []) {
+            return null;
+        }
+
+        $allParams = [];
+        foreach ($allFrom as $from) {
+            $allParams = array_merge($from->newInstance()->getParams($request), $allParams);
+        }
+
+        return $allParams;
+    }
+
+    /**
+     * Retrieves the url parameters first, then the query parameters.
+     */
+    protected function getUrlOrQueryParams(WP_REST_Request $request): array
+    {
+        return $request->get_url_params() + $request->get_query_params();
+    }
+
+    /**
+     * Retrieves the JSON payload, or the body parameters for non JSON requests.
+     */
+    protected function getJsonOrBodyParams(WP_REST_Request $request): array
+    {
+        $allParams = $request->is_json_content_type()
+            ? $request->get_json_params()
+            : $request->get_body_params();
 
         return $allParams ?: [];
     }

@@ -10,15 +10,13 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
-use Attributes\Validation\Exceptions\ValidationException;
+use Attributes\Strictify\Exceptions\StrictifyThrowable;
+use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointInterface;
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Exception;
-use Invoker\Exception\InvocationException;
-use Invoker\Exception\NotCallableException;
-use Invoker\Exception\NotEnoughParametersException;
 use WP_Error;
 use WP_Http;
 use WP_REST_Request;
@@ -292,9 +290,7 @@ class Endpoint implements EndpointInterface
      *
      * @internal
      *
-     * @throws NotCallableException
-     * @throws NotEnoughParametersException
-     * @throws InvocationException
+     * @throws Exception
      */
     public function callback(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
@@ -410,8 +406,6 @@ class Endpoint implements EndpointInterface
      * @param  bool  $isToReturnResult  If set always returns the result of the handlers.
      * @return mixed Returns the result of the last callable or if no handlers are set the
      *               last result passed as argument if any. If an error occurs a WP_Error instance is returned.
-     *
-     * @throws InvocationException
      */
     protected function runHandlers(
         array $allHandlers,
@@ -424,9 +418,13 @@ class Endpoint implements EndpointInterface
             try {
                 $result = $this->getInvoker()->call($handler, $dependencies);
             } catch (ValidationException $e) {
-                $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);
+                $errors = [];
+                foreach ($e->getErrors() as $field => $messages) {
+                    $errors[] = ['field' => $field, 'reason' => implode(', ', $messages)];
+                }
+                $result = new WpError(422, $e->getMessage(), ['errors' => $errors]);
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
-            } catch (Exception $e) {
+            } catch (StrictifyThrowable|Exception $e) {
                 $result = new WpError(500, $e->getMessage());
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
             }
