@@ -67,7 +67,7 @@ class ResponseMiddleware extends Middleware
         try {
             $response->set_data($this->serialize($data));
         } catch (ValidationException $e) {
-            $wpError = new WpError(WP_Http::INTERNAL_SERVER_ERROR, 'Invalid response', $e->getErrors());
+            $wpError = new WpError(WP_Http::INTERNAL_SERVER_ERROR, 'Invalid response', ['errors' => $e->getErrors()]);
 
             return apply_filters('fastendpoints_response_error', $wpError, $e, $response, $request, $this);
         }
