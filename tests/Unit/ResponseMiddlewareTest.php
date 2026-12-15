@@ -284,8 +284,10 @@ test('Response data not matching the schema', function () {
         ->and($result->data)
         ->toBe([
             'status' => 500,
-            'post_author' => ['Field is required'],
-            'post_title' => ['Field is required'],
-            'post_status' => ['Field is required'],
+            'errors' => [
+                'post_author' => ['Field is required'],
+                'post_title' => ['Field is required'],
+                'post_status' => ['Field is required'],
+            ],
         ]);
 })->group('response', 'middleware');
