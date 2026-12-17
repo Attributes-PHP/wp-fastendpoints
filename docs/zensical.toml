@@ -26,7 +26,7 @@ nav = [
     { "Dependency Injection" = [
       { "Dependency Injection" = "advanced-user-guide/dependency-injection/index.md" },
       { "Request payload" = "advanced-user-guide/dependency-injection/request-payload.md" },
-      { "Injectables" = "advanced-user-guide/dependency-injection/injectables.md" },
+      { "Dependencies" = "advanced-user-guide/dependency-injection/injectables.md" },
     ] },
     { "Responses" = "advanced-user-guide/responses.md" },
     { "Middlewares" = "advanced-user-guide/middlewares.md" },
