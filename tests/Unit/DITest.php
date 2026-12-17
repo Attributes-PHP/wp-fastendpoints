@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Holds tests for the Endpoint class.
+ * Holds tests for the dependency injection layer.
  *
  * @since 1.0.0
  *
@@ -12,17 +12,14 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
-use Attributes\Serialization\Serializable;
-use Attributes\Validation\Validatable;
-use Attributes\Wp\FastEndpoints\DI\InjectParameterResolver;
-use Attributes\Wp\FastEndpoints\DI\Invoker;
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Depends;
+use Attributes\Strictify\Exceptions\NotFoundException;
+use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
-use Attributes\Wp\FastEndpoints\DI\StaticParameterResolver;
-use Attributes\Wp\FastEndpoints\DI\ValidationParameterResolver;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Options\Header;
-use Attributes\Wp\FastEndpoints\Options\Inject;
 use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
@@ -31,6 +28,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
 use ReflectionFunction;
+use ReflectionProperty;
 use WP_REST_Request;
 use WP_REST_Response;
 
@@ -43,77 +41,68 @@ afterEach(function () {
     Monkey\tearDown();
 });
 
-// Inject parameter resolver
+mutates(LazyLoadParameters::class);
 
-mutates(
-    InjectParameterResolver::class,
-    Invoker::class,
-    LazyLoadParameters::class,
-    StaticParameterResolver::class,
-    ValidationParameterResolver::class,
-);
+// Dependencies
 
-test('Inject dependencies', function () {
+test('Injects dependencies', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
-        #[Inject]
+        #[Depends]
         string $user,
-        #[Inject]
-        Validatable $validator,
-        #[Inject]
-        Serializable $serializer,
-    ) {
-        return $user;
-    });
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'getFirstName' => fn () => 'Andre',
-            'getLastName' => fn () => 'Gil',
-            'user' => fn (
-                #[Inject]
-                string $getFirstName,
-                #[Inject('getLastName')]
-                string $lastName,
-            ) => "$getFirstName $lastName",
-        ]);
-    $req = Mockery::mock(WP_REST_Request::class);
-    expect($endpoint->callback($req))
-        ->toBeInstanceOf(WP_REST_Response::class)
-        ->toHaveProperty('data', 'Andre Gil')
-        ->toHaveProperty('status', 200);
-})->group('di', 'inject');
-
-test('Only resolves injected dependencies once', function () {
-    $endpoint = new Endpoint('POST', '/inject', function (
-        #[Inject]
-        string $user,
-        #[Inject('getFirstName')]
+        #[Depends, Alias('getFirstName')]
         string $firstName,
     ) {
         return "$firstName $user";
     });
+    $endpoint->setDefinitions([
+        'getFirstName' => fn () => 'Andre',
+        'getLastName' => fn () => 'Gil',
+        'user' => fn (
+            #[Depends, Alias('getFirstName')]
+            string $firstName,
+            #[Depends, Alias('getLastName')]
+            string $lastName,
+        ) => "$firstName $lastName",
+    ]);
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 'Andre Andre Gil')
+        ->toHaveProperty('status', 200);
+})->group('di', 'depends');
+
+test('Builds a cached dependency once', function () {
+    $endpoint = new Endpoint('POST', '/inject', function (
+        #[Depends(cache: true), Alias('getFirstName')]
+        string $firstName,
+        #[Depends(cache: true)]
+        string $user,
+    ) {
+        return "$firstName $user";
+    });
     $calledTimes = ['firstName' => 0, 'lastName' => 0, 'user' => 0];
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'getFirstName' => function () use (&$calledTimes) {
-                $calledTimes['firstName']++;
+    $endpoint->setDefinitions([
+        'getFirstName' => function () use (&$calledTimes) {
+            $calledTimes['firstName']++;
 
-                return 'Andre';
-            },
-            'getLastName' => function () use (&$calledTimes) {
-                $calledTimes['lastName']++;
+            return 'Andre';
+        },
+        'getLastName' => function () use (&$calledTimes) {
+            $calledTimes['lastName']++;
 
-                return 'Gil';
-            },
-            'user' => function (#[Inject] string $getFirstName, #[Inject('getLastName')] string $lastName) use (
-                &$calledTimes,
-            ) {
-                $calledTimes['user']++;
+            return 'Gil';
+        },
+        'user' => function (
+            #[Depends(cache: true), Alias('getFirstName')]
+            string $firstName,
+            #[Depends(cache: true), Alias('getLastName')]
+            string $lastName,
+        ) use (&$calledTimes) {
+            $calledTimes['user']++;
 
-                return "$getFirstName $lastName";
-            },
-        ]);
+            return "$firstName $lastName";
+        },
+    ]);
 
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
@@ -126,38 +115,45 @@ test('Only resolves injected dependencies once', function () {
             'lastName' => 1,
             'user' => 1,
         ]);
-})->group('di', 'inject');
+})->group('di', 'depends');
 
-test('Unable to find injectable dependency', function () {
-    $endpoint = new Endpoint('POST', '/inject', function (#[Inject] string $notFound) {
+test('Injects dependencies in permission handlers', function () {
+    $endpoint = new Endpoint('GET', '/inject', fn () => true);
+    $endpoint->setDefinitions(['allowed' => fn () => true]);
+    $endpoint->permission(fn (#[Depends] bool $allowed) => $allowed);
+
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->permissionCallback($req))->toBeTrue();
+})->group('di', 'depends');
+
+test('Reports a dependency the router does not hold', function () {
+    $endpoint = new Endpoint('POST', '/inject', function (#[Depends] string $notFound) {
         return $notFound;
     });
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
-        ->toHaveProperty('code', 500)
-        ->toHaveProperty('message', 'Injectable not found for parameter notFound in route /inject')
-        ->toHaveProperty('data', ['status' => 500]);
-})->group('di', 'inject');
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => ['notFound' => ['Field is required']],
+        ]);
+})->group('di', 'depends');
 
-test('Infinite injectable loop', function () {
-    $endpoint = new Endpoint('POST', '/inject', function (#[Inject] string $user) {
+test('Stops a cycle of dependencies', function () {
+    $endpoint = new Endpoint('POST', '/inject', function (#[Depends] string $user) {
         return $user;
     });
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'user' => fn (#[Inject] string $user) => $user,
-        ]);
+    $endpoint->setDefinitions([
+        'user' => fn (#[Depends] string $user) => $user,
+    ]);
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('code', 500)
-        ->toHaveProperty('message', 'Infinite injectables loop in route /inject')
         ->toHaveProperty('data', ['status' => 500]);
-})->group('di', 'inject');
+})->group('di', 'depends');
 
-// Static parameter resolver
+// WordPress resources
 
 test('Static dependencies', function () {
     $req = Mockery::mock(WP_REST_Request::class);
@@ -178,30 +174,32 @@ test('Static dependencies', function () {
         ->toHaveProperty('status', 204);
 })->group('di', 'static');
 
-// Validation parameter resolver
+// Request payload
 
 test('Validates dependencies', function () {
-    $endpoint = new Endpoint('POST', '/validation/(?P<id>[\\d]+)', function (int $id, Post $post, $anyValue) {
-        return [
-            'id' => $id,
-            'post' => $post->serialize(),
-            'anyValue' => $anyValue,
-        ];
-    });
+    $endpoint = new Endpoint(
+        'POST',
+        '/validation/(?P<id>[\\d]+)',
+        #[CallConfigs(strict: false)]
+        function (int $id, Post $post, $anyValue) {
+            return [
+                'id' => $id,
+                'post' => $post->toDict(),
+                'anyValue' => $anyValue,
+            ];
+        },
+    );
     $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects()->get_url_params()->times(2)->andReturn(['id' => 15]);
-    $req->expects()->get_query_params()->andReturn(['anyValue' => 'My value']);
-    $req->expects()->is_json_content_type()->andReturn(true);
-    $req
-        ->expects()
-        ->get_json_params()
-        ->andReturn([
-            'ID' => 10,
-            'post_author' => 1,
-            'post_title' => 'My title',
-            'post_status' => 'publish',
-            'post_type' => 'post',
-        ]);
+    $req->allows('get_url_params')->andReturn(['id' => '15']);
+    $req->allows('get_query_params')->andReturn(['anyValue' => 'My value']);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn([
+        'ID' => 10,
+        'post_author' => 1,
+        'post_title' => 'My title',
+        'post_status' => 'publish',
+        'post_type' => 'post',
+    ]);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
@@ -209,37 +207,98 @@ test('Validates dependencies', function () {
         ->toHaveProperty('data', [
             'id' => 15,
             'post' => [
-                'post_author' => 1,
-                'post_title' => 'My title',
-                'post_status' => 'publish',
+                'id' => 10,
+                'postAuthor' => 1,
+                'postTitle' => 'My title',
+                'postStatus' => 'publish',
+                'postType' => 'post',
             ],
             'anyValue' => 'My value',
         ]);
 })->group('di', 'validation');
 
-// Lazy load parameters
+test('Hydrates a BaseModel parameter from the request body', function () {
+    $endpoint = new Endpoint('POST', '/validation', function (Post $post) {
+        return $post->toDict(useAlias: true);
+    });
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('is_json_content_type')->andReturn(false);
+    $req->allows('get_body_params')->andReturn([
+        'post_author' => '15',
+        'post_title' => 'My title',
+        'post_status' => 'publish',
+    ]);
 
-test('Load parameters from respective options', function (int|array $post) {
-    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] array $userIds, #[Json] int|Post $post) {
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [
+            'ID' => null,
+            'post_author' => 15,
+            'post_title' => 'My title',
+            'post_status' => 'publish',
+            'post_type' => null,
+        ]);
+})->group('di', 'validation');
+
+test('Hydrates an optional BaseModel parameter', function () {
+    $endpoint = new Endpoint('POST', '/validation', fn (?Post $post = null) => $post?->postTitle ?? 'No payload');
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn([
+        'post_author' => '15',
+        'post_title' => 'My title',
+        'post_status' => 'publish',
+    ]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 'My title');
+})->group('di', 'validation');
+
+test('Reports a class type-hint it cannot hydrate', function () {
+    $endpoint = new Endpoint('POST', '/validation', fn (\stdClass $payload) => $payload);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn(['name' => 'Andre']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                'payload' => ['Unable to hydrate payload: class type-hints must extend Attributes\Strictify\BaseModel'],
+            ],
+        ]);
+})->group('di', 'validation');
+
+// Options
+
+test('Load parameters from their respective options', function (int|array $post) {
+    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] string $userIds, #[Json] int|Post $post) {
         return [
             'userIds' => $userIds,
-            'post' => is_int($post) ? $post : $post->serialize(useValidation: true),
+            'post' => is_int($post) ? $post : $post->toDict(),
         ];
     });
     $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects()->get_headers()->andReturn(['userIds' => '10,20,30']);
-    $req->expects()->get_header('userIds')->andReturn('10,20,30');
-    $req
-        ->expects()
-        ->get_json_params()
-        ->andReturn(is_int($post) ? ['post' => $post] : $post);
+    $req->allows('get_headers')->andReturn(['userIds' => '10,20,30']);
+    $req->allows('get_header')->with('userIds')->andReturn('10,20,30');
+    $req->allows('get_json_params')->andReturn(is_int($post) ? ['post' => $post] : $post);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('status', 200)
         ->toHaveProperty('data', [
-            'userIds' => ['10', '20', '30'],
-            'post' => $post,
+            'userIds' => '10,20,30',
+            'post' => is_int($post)
+                ? $post
+                : [
+                    'id' => null,
+                    'postAuthor' => 11,
+                    'postTitle' => 'My first post',
+                    'postStatus' => 'publish',
+                    'postType' => null,
+                ],
         ]);
 })
     ->with([1, [['post_author' => 11, 'post_title' => 'My first post', 'post_status' => 'publish']]])
@@ -250,7 +309,7 @@ test('Unable to find parameter', function () {
         return $missing;
     });
     $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects()->get_query_params()->andReturn(['hello' => 10]);
+    $req->allows('get_query_params')->andReturn(['hello' => 10]);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
@@ -258,33 +317,97 @@ test('Unable to find parameter', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                ['field' => 'missing', 'reason' => 'Missing required argument \'missing\''],
+                'missing' => ['Field is required'],
             ],
         ]);
 })->group('di', 'lazyload');
 
-test('Preserves last accessed index - offsetExists', function () {
-    $reflection = new ReflectionFunction(fn () => true);
+test('Rejects a request value that does not match the type-hint', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', fn (#[Query] int $id) => $id);
     $req = Mockery::mock(WP_REST_Request::class);
-    $lazyLoadParameters = new LazyLoadParameters($reflection, $req, []);
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBeNull();
+    $req->allows('get_query_params')->andReturn(['id' => '10']);
 
-    $lazyLoadParameters[2] ?? null;
-
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBe(2);
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => ['id' => ['Must be integer']],
+        ]);
 })->group('di', 'lazyload');
 
-test('Preserves last accessed index - offsetGet', function () {
-    $reflection = new ReflectionFunction(fn () => true);
+test('Coerces a request value when the handler is not strict', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', #[CallConfigs(strict: false)] fn (#[Query] int $id) => $id);
     $req = Mockery::mock(WP_REST_Request::class);
-    $lazyLoadParameters = new LazyLoadParameters($reflection, $req, [3 => 'Hello']);
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBeNull();
+    $req->allows('get_query_params')->andReturn(['id' => '10']);
 
-    $lazyLoadParameters[3];
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 10);
+})->group('di', 'lazyload');
 
-    $currentIndex = Helpers::getNonPublicClassProperty($lazyLoadParameters, 'currentIndex');
-    expect($currentIndex)->toBe(3);
+test('Uses the default value of a missing parameter', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', fn (#[Query] int $missing = 10) => $missing);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_query_params')->andReturn(['hello' => 10]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 10);
+})->group('di', 'lazyload');
+
+test('Resolves a parameter by its call configs alias generator', function () {
+    $endpoint = new Endpoint(
+        'POST',
+        '/lazyload',
+        #[CallConfigs(aliasGenerator: 'snake')] fn (#[Query] int $postId) => $postId,
+    );
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 10);
+})->group('di', 'lazyload');
+
+test('Resolves a parameter by its alias', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', fn (#[Query, Alias('post_id')] int $postId) => $postId);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 10);
+})->group('di', 'lazyload');
+
+// LazyLoadParameters
+
+test('Reports a parameter the request holds nothing for', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn([]);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+    $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
+
+    expect(fn () => $parameters->get('first', $parameter))
+        ->toThrow(NotFoundException::class);
+})->group('di', 'lazyload');
+
+test('Leaves model properties to the payload', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+    $property = new ReflectionProperty(Post::class, 'postTitle');
+    $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
+
+    expect(fn () => $parameters->get('post_title', $property))
+        ->toThrow(NotFoundException::class)
+        ->and(fn () => $parameters->get(0, $parameter))
+        ->toThrow(NotFoundException::class);
+})->group('di', 'lazyload');
+
+test('Resolves the WordPress resources it was given', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+    $parameter = (new ReflectionFunction(fn (WP_REST_Request $request) => $request))->getParameters()[0];
+
+    expect($parameters->get('request', $parameter))->toBe($req);
 })->group('di', 'lazyload');

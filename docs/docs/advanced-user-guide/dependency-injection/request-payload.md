@@ -7,16 +7,40 @@ you can validate that data via type-hinting.
 
 ### Built-in type-hints
 
-By default, when you rely on built-in PHP types, DateTime, DateTimeInterface or when no type-hint is used,
-WP-FastEndpoints will look for the data in the url or in the query parameters, in this order. However, if desired this
-behaviour can be changed via *#[Attributes]*.
+By default, when you rely on built-in PHP types or when no type-hint is used, WP-FastEndpoints will look for the
+data in the url or in the query parameters, in this order. However, if desired this behaviour can be changed via
+*#[Attributes]*.
+
+### Strict by default
+
+Handlers are strict, like models: the value has to match the type-hint. WordPress hands url, query, header,
+cookie and form values over as strings, so a route such as `(?P<ID>[\d]+)` filled into `int $ID` reports
+`Must be integer` for the string `'10'` instead of coercing it.
+
+When a value needs coercing, declare `#[CallConfigs(strict: false)]` on the handler and strictify coerces those
+values to the type-hints it declares:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+
+$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+    return get_post($ID);
+});
+```
+
+The attribute is per handler, so one that already declares what WordPress hands over, such as `string $status`,
+needs none. JSON payloads are typed by the client, so the same handler stays strict there: an `int` property fed by
+a JSON string is a client error, not something to coerce.
 
 
 === "Looks-up for URL or query parameter"
 
     ```php
     <?php
-    $router->get('/posts', function (int $ID) {
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/posts', #[CallConfigs(strict: false)] function (int $ID) {
         // Your logic
     });
     ```
@@ -28,9 +52,10 @@ behaviour can be changed via *#[Attributes]*.
 
     ```php
     <?php
+    use Attributes\Strictify\Fields\Alias;
     use Attributes\Wp\FastEndpoints\Options\Header;
 
-    $router->get('/user', function (#[Header('Authorization')] string $token) {
+    $router->get('/user', function (#[Header, Alias('authorization')] string $token) {
         // Your logic
     });
     ```
@@ -46,8 +71,40 @@ The following is a list of all those type-hints:
 - callable
 - array
 - object
-- [*DateTime*](https://www.php.net/manual/en/class.datetime.php)
-- [*DateTimeInterface*](https://www.php.net/manual/en/class.datetimeinterface.php)
+
+#### Matching the field name
+
+A parameter reads the payload entry named exactly after it, so `$post_id` picks up `post_id` and `$postId` picks up
+`postId`. Two attributes bend that rule, and they're not only for built-in type-hints: a class type-hint honours them
+as well.
+
+For a single parameter, `#[Alias]` names the entry to read:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Fields\Alias;
+
+$router->get('(?P<post_id>[\d]+)', #[CallConfigs(strict: false)] function (#[Alias('post_id')] int $postId) {
+    return get_post($postId);
+});
+```
+
+To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
+
+```php
+<?php
+use Attributes\Strictify\CallConfigs;
+
+$router->get('(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake', strict: false)] function (int $postId) {
+    // $postId reads post_id
+});
+```
+
+`aliasGenerator` accepts `snake`, `camel`, `kebab` or `pascal`. The same attribute also turns on the
+`strToLower`, `strToUpper` and `stripWhitespace` normalizations strictify applies before validating a value, and
+carries `strict`, described above. See
+[strictify's call reference](https://strictify.attributes-php.com/call/) for the full list.
 
 ### Custom classes
 
@@ -59,18 +116,26 @@ JSON or body of the current request. However, as with built-in type-hints, this 
 
 ```php
 <?php
-class HelloWorld {
-    public string $name;
+use Attributes\Strictify\BaseModel;
+
+class Post extends BaseModel {
+    public string $post_title;
+    public string $post_content;
+    public string $post_status;
 }
 ```
+
+!!! tip
+    Custom classes must extend `Attributes\Strictify\BaseModel`: those are the ones that WP-FastEndpoints hydrates and
+    validates. Built-in type-hints and the special classes below don't need it.
 
 
 === "Looks-up for JSON or body parameters"
 
     ```php
     <?php
-    $router->post('/hello', function (HelloWorld $hello) {
-        // Your logic
+    $router->post('/posts', function (Post $post) {
+        return wp_insert_post($post->toDict(), true);
     });
     ```
 
@@ -84,7 +149,7 @@ class HelloWorld {
     use Attributes\Wp\FastEndpoints\Options\Url;    
     use Attributes\Wp\FastEndpoints\Options\Query;
 
-    $router->post('/hello', function (#[Url, Query] HelloWorld $hello) {
+    $router->post('/posts', function (#[Url, Query] Post $post) {
         // Your logic
     });
     ```
@@ -93,32 +158,40 @@ class HelloWorld {
 
 #### How to type-hint arrays?
 
-Unfortunately, PHP doesn't provide a way to properly type-hint array's. Dictionaries aren't an issue because custom classes
-can be used, but for sequenced arrays is a bit more tricky.
-
-To solve this issue, WP-FastEndpoints assumes that any [*ArrayObject*](https://www.php.net/manual/en/class.arrayobject.php)
-child class should be considered a *typed-hint* array. However, to actually type-hint that array a property name `$type`
-with a type-hint needs to be specified in the class. Otherwise, an array of `mixed` is assumed.
+PHP doesn't provide a way to properly type-hint an array's elements. Model the array as a property of a model and let
+[strictify's array shapes](https://strictify.attributes-php.com/guides/nested-models/) do the rest:
 
 ```php
 <?php
-class HelloArr extends ArrayObject {
-    public Hello $type;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\{Dict, Sequence};
+use const Attributes\Strictify\{T_INT, T_STRING};
+
+class BulkPublish extends BaseModel {
+    #[Sequence(of: T_INT)]             // [10, 11, 12]
+    public array $postIds;
+
+    #[Sequence(of: T_STRING)]          // ['news', 'php']
+    public array $tags;
+
+    #[Dict(key: T_INT, of: T_STRING)]  // [10 => 'publish', 11 => 'draft']
+    public array $statusByPostId;
 }
 
-$router->get('/say-hello', function (HelloArr $allHellos) {
-    foreach ($allHellos as $hello) {
-        echo "Hello $hello->name!";   
+$router->post('/posts/bulk-publish', function (BulkPublish $bulk) {
+    foreach ($bulk->postIds as $postId) {
+        wp_update_post([
+            'ID' => $postId,
+            'post_status' => $bulk->statusByPostId[$postId] ?? 'publish',
+        ]);
+        wp_set_post_tags($postId, $bulk->tags);
     }
 });
 ```
 
-!!! tip
-    [attributes-php/validation](https://packagist.org/packages/Attributes-PHP/validation) provides some typed-arrays,
-    like: 1) [*BoolArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/BoolArr.php),
-    2) [*IntArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/IntArr.php),
-    3) [*StrArr*](https://github.com/Attributes-PHP/validation/blob/main/src/Types/StrArr.php) and
-    [others](https://github.com/Attributes-PHP/validation/tree/main/src/Types).
+`#[Sequence(of: ...)]` takes a type constant, such as `T_INT`, or a model class, e.g.
+`#[Sequence(of: Post::class)]` for a list of the `Post` models above. `#[Dict(of: ...)]` describes its values and
+`key:` its keys.
 
 ### Special classes
 
@@ -167,8 +240,10 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/required', function (int $id) {
-        return $id;
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/posts', #[CallConfigs(strict: false)] function (int $id) {
+        return get_post($id);
     });
     ```
 
@@ -179,8 +254,10 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/optional', function (int $id = 0) {
-        return $id;
+    use Attributes\Strictify\CallConfigs;
+
+    $router->get('/posts', #[CallConfigs(strict: false)] function (int $id = 0) {
+        return get_post($id);
     });
     ```
 
@@ -191,8 +268,8 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    $router->get('/payload/optional', function (?HelloWorld $hello = null) {
-        return $hello ? $hello->name : "No payload";
+    $router->get('/payload/optional', function (?Post $post = null) {
+        return $post ? wp_insert_post($post->toDict(), true) : 'No payload';
     });
     ```
 

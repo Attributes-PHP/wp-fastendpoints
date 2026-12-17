@@ -13,7 +13,6 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
-use Attributes\Wp\FastEndpoints\DI\Invoker;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
@@ -183,23 +182,18 @@ test('Get router REST path', function (string $api, string $version) {
 // Register endpoints
 
 test('Register endpoints', function () {
-    $invoker = Mockery::mock(Invoker::class);
-    $invoker
-        ->expects()
-        ->setInjectables([])
-        ->times(2);
     $permissionCallable = fn () => true;
     $endpointMock1 = Mockery::mock(Endpoint::class);
     $endpointMock1->expects()->depends(['router-plugin']);
     $endpointMock1->expects()->setInheritPermissionHandlers([$permissionCallable]);
     $endpointMock1->expects()->register('custom-api/v3', '');
-    $endpointMock1->expects()->getInvoker()->andReturn($invoker);
+    $endpointMock1->expects()->setDefinitions([]);
 
     $endpointMock2 = Mockery::mock(Endpoint::class);
     $endpointMock2->expects()->depends(['router-plugin']);
     $endpointMock2->expects()->setInheritPermissionHandlers([$permissionCallable]);
     $endpointMock2->expects()->register('custom-api/v3', '');
-    $endpointMock2->expects()->getInvoker()->andReturn($invoker);
+    $endpointMock2->expects()->setDefinitions([]);
 
     $router = new Router('custom-api', 'v3');
     $router->depends('router-plugin');
@@ -508,7 +502,7 @@ test('Inject', function () {
     $router->inject('test-2', fn () => false);
     $router->inject('test-2', $returnNull, override: true);
 
-    expect(Helpers::getNonPublicClassProperty($router, 'injectables'))
+    expect(Helpers::getNonPublicClassProperty($router, 'definitions'))
         ->toBe([
             'test' => $returnNull,
             'test-2' => $returnNull,
@@ -528,6 +522,6 @@ test('Inject with sub-routers', function () {
     Helpers::setNonPublicClassProperty($router, 'subRouters', [$subRouter]);
     $router->register();
 
-    expect(Helpers::getNonPublicClassProperty($router, 'injectables'))
+    expect(Helpers::getNonPublicClassProperty($router, 'definitions'))
         ->toBe(['test' => $returnNull]);
 })->group('router', 'inject');

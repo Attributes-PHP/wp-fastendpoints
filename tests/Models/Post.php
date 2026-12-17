@@ -2,12 +2,10 @@
 
 namespace Attributes\Wp\FastEndpoints\Tests\Models;
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
-use Attributes\Options\Ignore;
-use Attributes\Serialization\SerializableTrait;
-use Attributes\Validation\Types\ArrayOf;
-use Respect\Validation\Rules;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\ModelConfigs;
 
 enum Status: string
 {
@@ -22,27 +20,28 @@ enum Type: string
     case POST = 'post';
 }
 
-#[AliasGenerator('snake')]
-class Post
+#[ModelConfigs(aliasGenerator: 'snake', strict: false)]
+class Post extends BaseModel
 {
-    use SerializableTrait;
+    #[Alias('ID'), Positive]
+    public ?int $id = null;
 
-    #[Ignore(serialization: false), Alias('ID')]
-    #[Rules\Positive]
-    public int $id;
-
-    #[Rules\Positive]
+    #[Positive]
     public int $postAuthor;
 
     public string $postTitle;
 
     public Status $postStatus;
 
-    #[Ignore(serialization: false)]
-    public Type $postType;
+    public ?Type $postType = null;
 }
 
-class PostsArr extends ArrayOf
+/**
+ * Declares a constraint that cannot ever accept the property's type-hint, so
+ * strictify rejects the model instead of failing on every payload.
+ */
+class MalformedPost extends BaseModel
 {
-    private Post $type;
+    #[Positive]
+    public string $postTitle;
 }
