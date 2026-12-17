@@ -24,6 +24,7 @@ use WP_REST_Response;
 
 use function apply_filters;
 use function array_merge;
+use function Attributes\Strictify\call;
 use function current_user_can;
 use function esc_html__;
 use function is_string;
@@ -109,9 +110,11 @@ class Endpoint implements EndpointInterface
     protected array $onResponseHandlers = [];
 
     /**
-     * Dependency injection
+     * Dependency definitions, registered through Router::inject()
+     *
+     * @var array<string, callable>
      */
-    protected ?DI\Invoker $invoker = null;
+    protected array $definitions = [];
 
     /**
      * Creates a new instance of Endpoint
@@ -416,7 +419,7 @@ class Endpoint implements EndpointInterface
         $result = null;
         foreach ($allHandlers as $handler) {
             try {
-                $result = $this->getInvoker()->call($handler, $dependencies);
+                $result = call($handler, [], new DI\LazyLoadParameters($dependencies, $this->definitions));
             } catch (ValidationException $e) {
                 $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
@@ -438,15 +441,15 @@ class Endpoint implements EndpointInterface
     }
 
     /**
+     * Registers the definitions the #[Depends] points of this endpoint read.
+     *
+     * @param  array<string, callable>  $definitions  Definitions to be added.
+     *
      * @internal
      */
-    public function getInvoker(): DI\Invoker
+    public function setDefinitions(array $definitions): void
     {
-        if ($this->invoker === null) {
-            $this->invoker = new DI\Invoker;
-        }
-
-        return $this->invoker;
+        $this->definitions = array_merge($this->definitions, $definitions);
     }
 
     /**

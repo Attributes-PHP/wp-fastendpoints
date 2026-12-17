@@ -13,7 +13,6 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
-use Attributes\Wp\FastEndpoints\DI\Invoker;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
@@ -379,7 +378,6 @@ test('Running permission handlers in permission callback', function ($returnValu
     $mockedEndpoint = Mockery::mock(Endpoint::class)
         ->shouldAllowMockingProtectedMethods()
         ->makePartial();
-    Helpers::setNonPublicClassProperty($mockedEndpoint, 'invoker', new Invoker);
     Helpers::setNonPublicClassProperty($mockedEndpoint, 'permissionHandlers', ['test-permission-handler']);
     $mockedEndpoint
         ->shouldReceive('runHandlers')

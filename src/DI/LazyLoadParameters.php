@@ -13,11 +13,11 @@ namespace Attributes\Wp\FastEndpoints\DI;
 
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Container;
+use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Options\From;
-use Attributes\Wp\FastEndpoints\Options\Inject;
 use ReflectionAttribute;
 use ReflectionNamedType;
 use ReflectionParameter;
@@ -30,11 +30,12 @@ use WP_REST_Response;
  * Dependencies source handed to attributes-php/strictify's call().
  *
  * strictify asks for a parameter by its field name, handing over its
- * reflection. This container answers with the WordPress resources, the
- * #[Inject] injectables and the request payload, honouring the From option
- * attributes. Anything it doesn't hold is a NotFoundException, which leaves
- * the parameter to strictify: its default value, its constraints and its own
- * field errors.
+ * reflection. A #[Depends] point reads the definitions the router registered
+ * through inject(), which strictify builds. Any other parameter is answered
+ * with the WordPress resources or the request payload, honouring the From
+ * option attributes. Anything it doesn't hold is a NotFoundException, which
+ * leaves the parameter to strictify: its default value, its constraints and
+ * its own field errors.
  *
  * Values are handed over untouched: strictify is strict by default, so a
  * request value that doesn't match the type-hint is a field error. A callable
@@ -46,13 +47,13 @@ class LazyLoadParameters extends Container
 {
     /**
      * @param  array{request: WP_REST_Request, response?: WP_REST_Response, endpoint?: Endpoint}  $providedParameters  Known dependencies.
-     * @param  Invoker  $invoker  Invoker used to resolve #[Inject] injectables.
+     * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
      */
     public function __construct(
         protected array $providedParameters,
-        protected Invoker $invoker,
+        array $definitions = [],
     ) {
-        parent::__construct();
+        parent::__construct($definitions);
     }
 
     /**
@@ -63,8 +64,14 @@ class LazyLoadParameters extends Container
      * @throws ValidationException - If the parameter value cannot be built
      * @throws NotFoundException - If the request holds no value for the parameter
      */
-    public function get(string|int $id, ReflectionParameter|ReflectionProperty $reflection): mixed
+    public function get(string|int $id, ReflectionProperty|ReflectionParameter $reflection): mixed
     {
+        // A #[Depends] point reads the definition registered for it, which
+        // strictify builds and files for the run
+        if ($reflection->getAttributes(Depends::class) !== []) {
+            return parent::get($id, $reflection);
+        }
+
         // A model resolves the properties its payload leaves empty from this
         // container. Their absence is not an error: strictify falls back to
         // the declared default and then to its own required-field error.
@@ -94,15 +101,6 @@ class LazyLoadParameters extends Container
 
         if ($typeName === Endpoint::class && isset($this->providedParameters['endpoint'])) {
             return $this->providedParameters['endpoint'];
-        }
-
-        $injectAttributes = $parameter->getAttributes(Inject::class);
-        if ($injectAttributes !== []) {
-            return $this->invoker->resolveInjectable(
-                $injectAttributes[0]->newInstance(),
-                $parameter,
-                $this->providedParameters,
-            );
         }
 
         return $this->resolvePayload($fieldName, $parameter);

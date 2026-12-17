@@ -16,7 +16,6 @@ use Attributes\Wp\FastEndpoints\Options\Cookie;
 use Attributes\Wp\FastEndpoints\Options\File;
 use Attributes\Wp\FastEndpoints\Options\From;
 use Attributes\Wp\FastEndpoints\Options\Header;
-use Attributes\Wp\FastEndpoints\Options\Inject;
 use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Options\Url;
@@ -32,7 +31,6 @@ mutates(
     File::class,
     From::class,
     Header::class,
-    Inject::class,
     Json::class,
     Query::class,
     Url::class,
@@ -157,12 +155,3 @@ test('Fetch any params', function () {
         ->toBeArray()
         ->toMatchArray(['post_id' => 10]);
 })->group('options');
-
-// Inject
-
-test('Inject option', function (?string $name) {
-    $inject = new Inject($name);
-    expect($inject->getName())->toBe($name);
-})
-    ->with([null, 'my-name'])
-    ->group('options');

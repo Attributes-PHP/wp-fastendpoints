@@ -13,14 +13,13 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
-use Attributes\Wp\FastEndpoints\DI\Invoker;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Options\Header;
-use Attributes\Wp\FastEndpoints\Options\Inject;
 use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
@@ -42,72 +41,68 @@ afterEach(function () {
     Monkey\tearDown();
 });
 
-mutates(
-    Invoker::class,
-    LazyLoadParameters::class,
-);
+mutates(LazyLoadParameters::class);
 
-// Injectables
+// Dependencies
 
-test('Inject dependencies', function () {
+test('Injects dependencies', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
-        #[Inject]
+        #[Depends]
         string $user,
-        #[Inject('getFirstName')]
+        #[Depends, Alias('getFirstName')]
         string $firstName,
     ) {
         return "$firstName $user";
     });
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'getFirstName' => fn () => 'Andre',
-            'getLastName' => fn () => 'Gil',
-            'user' => fn (
-                #[Inject]
-                string $getFirstName,
-                #[Inject('getLastName')]
-                string $lastName,
-            ) => "$getFirstName $lastName",
-        ]);
+    $endpoint->setDefinitions([
+        'getFirstName' => fn () => 'Andre',
+        'getLastName' => fn () => 'Gil',
+        'user' => fn (
+            #[Depends, Alias('getFirstName')]
+            string $firstName,
+            #[Depends, Alias('getLastName')]
+            string $lastName,
+        ) => "$firstName $lastName",
+    ]);
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', 'Andre Andre Gil')
         ->toHaveProperty('status', 200);
-})->group('di', 'inject');
+})->group('di', 'depends');
 
-test('Only resolves injected dependencies once', function () {
+test('Builds a cached dependency once', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
-        #[Inject]
-        string $user,
-        #[Inject('getFirstName')]
+        #[Depends(cache: true), Alias('getFirstName')]
         string $firstName,
+        #[Depends(cache: true)]
+        string $user,
     ) {
         return "$firstName $user";
     });
     $calledTimes = ['firstName' => 0, 'lastName' => 0, 'user' => 0];
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'getFirstName' => function () use (&$calledTimes) {
-                $calledTimes['firstName']++;
+    $endpoint->setDefinitions([
+        'getFirstName' => function () use (&$calledTimes) {
+            $calledTimes['firstName']++;
 
-                return 'Andre';
-            },
-            'getLastName' => function () use (&$calledTimes) {
-                $calledTimes['lastName']++;
+            return 'Andre';
+        },
+        'getLastName' => function () use (&$calledTimes) {
+            $calledTimes['lastName']++;
 
-                return 'Gil';
-            },
-            'user' => function (#[Inject] string $getFirstName, #[Inject('getLastName')] string $lastName) use (
-                &$calledTimes,
-            ) {
-                $calledTimes['user']++;
+            return 'Gil';
+        },
+        'user' => function (
+            #[Depends(cache: true), Alias('getFirstName')]
+            string $firstName,
+            #[Depends(cache: true), Alias('getLastName')]
+            string $lastName,
+        ) use (&$calledTimes) {
+            $calledTimes['user']++;
 
-                return "$getFirstName $lastName";
-            },
-        ]);
+            return "$firstName $lastName";
+        },
+    ]);
 
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
@@ -120,36 +115,43 @@ test('Only resolves injected dependencies once', function () {
             'lastName' => 1,
             'user' => 1,
         ]);
-})->group('di', 'inject');
+})->group('di', 'depends');
 
-test('Unable to find injectable dependency', function () {
-    $endpoint = new Endpoint('POST', '/inject', function (#[Inject] string $notFound) {
+test('Injects dependencies in permission handlers', function () {
+    $endpoint = new Endpoint('GET', '/inject', fn () => true);
+    $endpoint->setDefinitions(['allowed' => fn () => true]);
+    $endpoint->permission(fn (#[Depends] bool $allowed) => $allowed);
+
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->permissionCallback($req))->toBeTrue();
+})->group('di', 'depends');
+
+test('Reports a dependency the router does not hold', function () {
+    $endpoint = new Endpoint('POST', '/inject', function (#[Depends] string $notFound) {
         return $notFound;
     });
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
-        ->toHaveProperty('code', 500)
-        ->toHaveProperty('message', 'Injectable not found for parameter notFound in route /inject')
-        ->toHaveProperty('data', ['status' => 500]);
-})->group('di', 'inject');
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => ['notFound' => ['Field is required']],
+        ]);
+})->group('di', 'depends');
 
-test('Infinite injectable loop', function () {
-    $endpoint = new Endpoint('POST', '/inject', function (#[Inject] string $user) {
+test('Stops a cycle of dependencies', function () {
+    $endpoint = new Endpoint('POST', '/inject', function (#[Depends] string $user) {
         return $user;
     });
-    $endpoint
-        ->getInvoker()
-        ->setInjectables([
-            'user' => fn (#[Inject] string $user) => $user,
-        ]);
+    $endpoint->setDefinitions([
+        'user' => fn (#[Depends] string $user) => $user,
+    ]);
     $req = Mockery::mock(WP_REST_Request::class);
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
         ->toHaveProperty('code', 500)
-        ->toHaveProperty('message', 'Infinite injectables loop in route /inject')
         ->toHaveProperty('data', ['status' => 500]);
-})->group('di', 'inject');
+})->group('di', 'depends');
 
 // WordPress resources
 
@@ -383,7 +385,7 @@ test('Reports a parameter the request holds nothing for', function () {
     $req = Mockery::mock(WP_REST_Request::class);
     $req->allows('get_url_params')->andReturn([]);
     $req->allows('get_query_params')->andReturn([]);
-    $parameters = new LazyLoadParameters(['request' => $req], new Invoker);
+    $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
     expect(fn () => $parameters->get('first', $parameter))
@@ -392,7 +394,7 @@ test('Reports a parameter the request holds nothing for', function () {
 
 test('Leaves model properties to the payload', function () {
     $req = Mockery::mock(WP_REST_Request::class);
-    $parameters = new LazyLoadParameters(['request' => $req], new Invoker);
+    $parameters = new LazyLoadParameters(['request' => $req]);
     $property = new ReflectionProperty(Post::class, 'postTitle');
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
@@ -404,7 +406,7 @@ test('Leaves model properties to the payload', function () {
 
 test('Resolves the WordPress resources it was given', function () {
     $req = Mockery::mock(WP_REST_Request::class);
-    $parameters = new LazyLoadParameters(['request' => $req], new Invoker);
+    $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (WP_REST_Request $request) => $request))->getParameters()[0];
 
     expect($parameters->get('request', $parameter))->toBe($req);
