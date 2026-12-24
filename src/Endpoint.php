@@ -419,7 +419,12 @@ class Endpoint implements EndpointInterface
         $result = null;
         foreach ($allHandlers as $handler) {
             try {
-                $result = call($handler, [], new DI\LazyLoadParameters($dependencies, $this->definitions));
+                $result = call(
+                    $handler,
+                    [],
+                    new DI\LazyLoadParameters($dependencies, $this->definitions),
+                    strict: true,
+                );
             } catch (ValidationException $e) {
                 $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);

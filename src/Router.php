@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
+use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointContract;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
 
@@ -278,6 +279,11 @@ class Router implements RouterContract
      */
     public function registerEndpoints(): void
     {
+        // A dependency registered through inject() is built once per request,
+        // which spans the permission and the endpoint callbacks
+        Depends::cacheScope(per: 'request');
+        Depends::cacheClear();
+
         $namespace = $this->getNamespace();
         $restBase = $this->getRestBase();
         foreach ($this->endpoints as $e) {

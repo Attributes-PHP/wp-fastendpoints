@@ -33,6 +33,8 @@ use WP_REST_Request;
 use WP_REST_Response;
 
 beforeEach(function () {
+    Depends::cacheScope(per: 'run');
+    Depends::cacheClear();
     Functions\when('__')->returnArg();
     Monkey\setUp();
 });
@@ -115,6 +117,29 @@ test('Builds a cached dependency once', function () {
             'lastName' => 1,
             'user' => 1,
         ]);
+})->group('di', 'depends');
+
+test('Builds a dependency once per request', function () {
+    Depends::cacheScope(per: 'request');
+    $builds = 0;
+    $endpoint = new Endpoint('GET', '/inject', fn (#[Depends(cache: true)] int $next) => $next);
+    $endpoint->setDefinitions([
+        'next' => function () use (&$builds) {
+            $builds++;
+
+            return $builds;
+        },
+    ]);
+    $endpoint->permission(fn (#[Depends] int $next) => true);
+
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->permissionCallback($req))
+        ->toBeTrue()
+        ->and($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 1)
+        ->and($builds)
+        ->toBe(1);
 })->group('di', 'depends');
 
 test('Injects dependencies in permission handlers', function () {

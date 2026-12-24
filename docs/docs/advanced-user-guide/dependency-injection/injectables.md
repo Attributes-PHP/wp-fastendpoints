@@ -50,35 +50,30 @@ $router->get('/hello', function (#[Depends, Alias('hello_world')] string $hello)
 
 #### Building a dependency once
 
-By default every point that consumes a dependency builds its own. Add `cache: true` to file the value for the rest of
-the handler, so a factory and the handler share one instance:
+The values a factory builds are kept for the whole request, permission handlers included. Add `cache: true` to the
+points that should reuse a value built earlier in the request:
 
 ```php
 <?php
 use Attributes\Strictify\Depends;
-use Attributes\Strictify\Fields\Alias;
 
-$router->inject('db', fn (): PDO => new PDO('sqlite::memory:'));
-$router->inject('users', fn (#[Depends(cache: true), Alias('db')] PDO $db) => new UsersRepository($db));
+$router->inject('currentUser', fn (): WP_User => wp_get_current_user());
 
-$router->get('/users', function (
-    #[Depends(cache: true), Alias('db')]
-    PDO $db,
-    #[Depends]
-    UsersRepository $users,
-) {
-    // $db === $users->db: the connection was built once
+$router->get('/posts', function (#[Depends(cache: true)] WP_User $user) {
+    // reuse the user the permission handler already built
+}))
+->permission(function (#[Depends] WP_User $currentUser) {
+    return $currentUser->exists();
 });
 ```
 
-Each WordPress callback is its own run, so a dependency the permission handler and the endpoint handler both consume is
-built once for the permission check and once for the request.
+A point without the flag builds its own value, so every consumer that wants the shared instance declares it.
 
 #### How it resolves dependencies?
 
-A factory declares the dependencies it builds from as its parameters, and each parameter name is the name of another
-dependency. Anything else it needs it can take from the request, since the handler and the factory share the same
-dependencies:
+A factory declares the dependencies it builds from as its parameters. A parameter name is the name of another
+dependency, and marking it `#[Depends]` gets it built, so services compose. Anything else it needs it can take from the
+request, since the handler and the factory share the same dependencies:
 
 ```php
 <?php

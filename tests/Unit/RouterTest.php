@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Router;
@@ -24,7 +25,11 @@ use Exception;
 use Mockery;
 use TypeError;
 
+use function Attributes\Strictify\call;
+
 beforeEach(function () {
+    Depends::cacheScope(per: 'run');
+    Depends::cacheClear();
     Monkey\setUp();
 });
 
@@ -202,6 +207,33 @@ test('Register endpoints', function () {
     expect(Helpers::getNonPublicClassProperty($router, 'registered'))->toBeFalse();
     $router->registerEndpoints();
     expect(Helpers::getNonPublicClassProperty($router, 'registered'))->toBeTrue();
+})->group('router', 'registerEndpoints');
+
+test('Builds a cached dependency once per request', function () {
+    $router = new Router('custom-api', 'v3');
+    $router->registerEndpoints();
+
+    $builds = 0;
+    $build = function () use (&$builds) {
+        return call(
+            fn (#[Depends(cache: true)] int $next) => $next,
+            [],
+            [
+                'next' => function () use (&$builds) {
+                    $builds++;
+
+                    return $builds;
+                },
+            ],
+        );
+    };
+
+    expect($build())
+        ->toBe(1)
+        ->and($build())
+        ->toBe(1)
+        ->and($builds)
+        ->toBe(1);
 })->group('router', 'registerEndpoints');
 
 // Register router
