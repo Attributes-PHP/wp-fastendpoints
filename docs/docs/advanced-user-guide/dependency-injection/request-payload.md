@@ -11,36 +11,32 @@ By default, when you rely on built-in PHP types or when no type-hint is used, WP
 data in the url or in the query parameters, in this order. However, if desired this behaviour can be changed via
 *#[Attributes]*.
 
-### Strict by default
+### Loose by default
 
-Handlers are strict, like models: the value has to match the type-hint. WordPress hands url, query, header,
-cookie and form values over as strings, so a route such as `(?P<ID>[\d]+)` filled into `int $ID` reports
-`Must be integer` for the string `'10'` instead of coercing it.
+Handlers coerce values to their type-hints: WordPress hands url, query, header, cookie and form values over as
+strings, so a route such as `(?P<ID>[\d]+)` filled into `int $ID` receives the integer `10` for the string `'10'`.
 
-When a value needs coercing, declare `#[CallConfigs(strict: false)]` on the handler and strictify coerces those
-values to the type-hints it declares:
+When a value must match the type-hint exactly, declare `#[CallConfigs(strict: true)]` on the handler and a
+mismatch such as the string `'10'` for `int $ID` reports `Must be integer`:
 
 ```php
 <?php
 use Attributes\Strictify\CallConfigs;
 
-$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: true)] function (int $ID) {
     return get_post($ID);
 });
 ```
 
-The attribute is per handler, so one that already declares what WordPress hands over, such as `string $status`,
-needs none. JSON payloads are typed by the client, so the same handler stays strict there: an `int` property fed by
-a JSON string is a client error, not something to coerce.
+The attribute is per handler. Models follow the run too, unless the model itself declares
+`#[ModelConfigs(strict: true)]`.
 
 
 === "Looks-up for URL or query parameter"
 
     ```php
     <?php
-    use Attributes\Strictify\CallConfigs;
-
-    $router->get('/posts', #[CallConfigs(strict: false)] function (int $ID) {
+    $router->get('/posts', function (int $ID) {
         // Your logic
     });
     ```
@@ -81,10 +77,9 @@ For a single parameter, `#[Alias]` names the entry to read:
 
 ```php
 <?php
-use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Fields\Alias;
 
-$router->get('(?P<post_id>[\d]+)', #[CallConfigs(strict: false)] function (#[Alias('post_id')] int $postId) {
+$router->get('(?P<post_id>[\d]+)', function (#[Alias('post_id')] int $postId) {
     return get_post($postId);
 });
 ```
@@ -99,7 +94,7 @@ To do it for every parameter of a handler, put `#[CallConfigs]` above the functi
 <?php
 use Attributes\Strictify\CallConfigs;
 
-$router->get('(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake', strict: false)] function (int $postId) {
+$router->get('(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake')] function (int $postId) {
     // $postId reads post_id
 });
 ```
@@ -227,9 +222,7 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    use Attributes\Strictify\CallConfigs;
-
-    $router->get('/posts', #[CallConfigs(strict: false)] function (int $id) {
+    $router->get('/posts', function (int $id) {
         return get_post($id);
     });
     ```
@@ -241,9 +234,7 @@ you can rely on default values for that, like the following.
 
     ```php
     <?php
-    use Attributes\Strictify\CallConfigs;
-
-    $router->get('/posts', #[CallConfigs(strict: false)] function (int $id = 0) {
+    $router->get('/posts', function (int $id = 0) {
         return get_post($id);
     });
     ```

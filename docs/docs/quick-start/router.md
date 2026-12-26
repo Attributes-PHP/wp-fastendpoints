@@ -94,12 +94,11 @@ A great thing of dependency injection is that you only type what you need. And i
 
 ```php title="Api/Routers/Posts.php"
 <?php
-use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] /* (1) */ int $ID) {
+$router->get('(?P<ID>[\d]+)', function (#[Positive] /* (1) */ int $ID) {
     $post = get_post($ID);
 
     return $post ?: new WpError(404, 'Post not found'); /* (2) */
@@ -109,9 +108,8 @@ $router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive
 ```
 
 1. Endpoint arguments support any [strictify constraint](https://strictify.attributes-php.com/constraints/),
-   applied to the value the handler receives. Handlers are strict by default and WordPress hands `\d` url matches
-   over as strings, so `#[CallConfigs(strict: false)]` asks strictify to coerce: without it `int $ID` would reject
-   `'10'`. See [strict by default]()
+   applied to the value the handler receives. Handlers coerce by default, so the string `'10'` WordPress hands
+   over for a `\d` url match reaches `int $ID` as the integer `10`
 2. [WpError](https://github.com/Attributes-PHP/wp-fastendpoints/blob/main/src/Helpers/WpError.php) is simply a subclass
    of WP_Error which automatically set's the HTTP status code on the response data as well
 
@@ -132,12 +130,11 @@ case a blog post.
 
 ```php title="Api/Routers/Posts.php"
 <?php
-use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use MyPlugin\Api\Models\Post;
 
-$router->delete('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)
@@ -155,7 +152,6 @@ to successfully trigger this endpoint.
 
 declare(strict_types=1);
 
-use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Router;
@@ -171,7 +167,7 @@ $router->post('/', function (Post $post, WP_REST_Response $response) {
 })
     ->hasCap('publish_posts');
 
-$router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
+$router->get('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     $post = get_post($ID);
 
     return $post ?: new WpError(404, 'Post not found');
@@ -179,7 +175,7 @@ $router->get('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive
     ->returns(Post::class)
     ->hasCap('read');
 
-$router->delete('(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (#[Positive] int $ID) {
+$router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     return wp_delete_post($ID) ?: new WpError(500, 'Unable to delete post');
 })
     ->returns(Post::class)

@@ -423,7 +423,7 @@ class Endpoint implements EndpointInterface
                     $handler,
                     [],
                     new DI\LazyLoadParameters($dependencies, $this->definitions),
-                    strict: true,
+                    strict: false,
                 );
             } catch (ValidationException $e) {
                 $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);

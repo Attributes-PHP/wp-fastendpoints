@@ -389,8 +389,8 @@ test('Unable to find parameter', function () {
         ]);
 })->group('di', 'lazyload');
 
-test('Rejects a request value that does not match the type-hint', function () {
-    $endpoint = new Endpoint('GET', '/lazyload', fn (#[Query] int $id) => $id);
+test('Rejects a request value that does not match the type-hint when strict', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', #[CallConfigs(strict: true)] fn (#[Query] int $id) => $id);
     $req = Mockery::mock(WP_REST_Request::class);
     $req->allows('get_query_params')->andReturn(['id' => '10']);
 
@@ -402,8 +402,8 @@ test('Rejects a request value that does not match the type-hint', function () {
         ]);
 })->group('di', 'lazyload');
 
-test('Coerces a request value when the handler is not strict', function () {
-    $endpoint = new Endpoint('GET', '/lazyload', #[CallConfigs(strict: false)] fn (#[Query] int $id) => $id);
+test('Coerces a request value by default', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', fn (#[Query] int $id) => $id);
     $req = Mockery::mock(WP_REST_Request::class);
     $req->allows('get_query_params')->andReturn(['id' => '10']);
 

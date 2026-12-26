@@ -37,9 +37,9 @@ use WP_REST_Response;
  * hold is a NotFoundException, which leaves the parameter to strictify: its
  * default value, its constraints and its own field errors.
  *
- * Values are handed over untouched: strictify is strict by default, so a
- * request value that doesn't match the type-hint is a field error. A callable
- * that wants the request values coerced declares #[CallConfigs(strict: false)].
+ * Values are handed over untouched: the run is loose, so strictify coerces a
+ * request value to the type-hint, which is what WordPress' string values need.
+ * A handler that wants exact matches declares #[CallConfigs(strict: true)].
  *
  * @author André Gil <andre_gil22@hotmail.com>
  */

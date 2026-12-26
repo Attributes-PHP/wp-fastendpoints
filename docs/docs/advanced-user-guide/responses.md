@@ -6,8 +6,7 @@ When building an API sometimes we might want to return a response directly to th
 
 ```php
 <?php
-use Attributes\Strictify\CallConfigs;
-$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+$router->get('/posts/(?P<ID>[\d]+)', function (int $ID) {
     return get_post($ID);
 })
 ->returns(Post::class); /* (1) */
@@ -30,8 +29,7 @@ To avoid those scenarios we can either return a WP_Error or a WP_REST_Response.
 
     ```php
     <?php
-    use Attributes\Strictify\CallConfigs;
-    $router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+    $router->get('/posts/(?P<ID>[\d]+)', function (int $ID) {
         $post = get_post($ID);
         return $post ?: new WP_REST_Response('No posts found', 404);
     })
@@ -43,8 +41,7 @@ To avoid those scenarios we can either return a WP_Error or a WP_REST_Response.
 
     ```php
     <?php
-    use Attributes\Strictify\CallConfigs;
-    $router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: false)] function (int $ID) {
+    $router->get('/posts/(?P<ID>[\d]+)', function (int $ID) {
         $post = get_post($ID);
         return $post ?: new WpError(404, 'No posts found');
     })
