@@ -40,9 +40,11 @@ test('Default option', function (bool $isJson) {
             'urlParam' => 10,
             'queryParam' => 11,
             'post' => [
+                'ID' => 10,
                 'post_author' => 15,
                 'post_title' => 'My title',
                 'post_status' => 'publish',
+                'post_type' => 'post',
             ],
         ]);
 })
@@ -64,7 +66,7 @@ test('Query option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('query')
@@ -127,11 +129,22 @@ test('Header option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('header')
     ->group('options', 'header');
+
+test('Header option with the name declared on the attribute', function () {
+    [$status, $data] = $this->request('GET', '/options/v1/header-name', [
+        'headers' => ['post-id' => '10'],
+    ]);
+    expect($status)
+        ->toBe(200)
+        ->and($data)
+        ->toBeInt()
+        ->toBe(10);
+})->group('options', 'header');
 
 // Cookie
 
@@ -147,7 +160,7 @@ test('Cookie option', function (mixed $value, mixed $expectedValue) {
         ->toBeArray()
         ->toMatchArray([
             'post_id' => $expectedValue,
-            'all_posts' => [$value, $value, $value],
+            'all_posts' => "$value,$value,$value",
         ]);
 })
     ->with('cookie')

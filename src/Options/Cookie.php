@@ -8,9 +8,9 @@ use Attribute;
 use WP_REST_Request;
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
-class Cookie implements From
+class Cookie extends Option
 {
-    public function getParams(WP_REST_Request $request): array
+    protected function params(WP_REST_Request $request): array
     {
         return $_COOKIE;
     }
