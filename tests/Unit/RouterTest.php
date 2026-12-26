@@ -216,7 +216,7 @@ test('Builds a cached dependency once per request', function () {
     $builds = 0;
     $build = function () use (&$builds) {
         return call(
-            fn (#[Depends(cache: true)] int $next) => $next,
+            fn (#[Depends(useCache: true)] int $next) => $next,
             [],
             [
                 'next' => function () use (&$builds) {

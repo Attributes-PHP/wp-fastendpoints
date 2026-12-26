@@ -16,9 +16,8 @@ use Attributes\Strictify\Container;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
+use Attributes\Strictify\Fields\Dependency;
 use Attributes\Wp\FastEndpoints\Endpoint;
-use Attributes\Wp\FastEndpoints\Options\From;
-use ReflectionAttribute;
 use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
@@ -31,11 +30,12 @@ use WP_REST_Response;
  *
  * strictify asks for a parameter by its field name, handing over its
  * reflection. A #[Depends] point reads the definitions the router registered
- * through inject(), which strictify builds. Any other parameter is answered
- * with the WordPress resources or the request payload, honouring the From
- * option attributes. Anything it doesn't hold is a NotFoundException, which
- * leaves the parameter to strictify: its default value, its constraints and
- * its own field errors.
+ * through inject(), which strictify builds. A parameter carrying an option
+ * attribute is left to that attribute, which resolves the value from the
+ * request source it stands for. Any other parameter is answered with the
+ * WordPress resources or the request payload. Anything the container doesn't
+ * hold is a NotFoundException, which leaves the parameter to strictify: its
+ * default value, its constraints and its own field errors.
  *
  * Values are handed over untouched: strictify is strict by default, so a
  * request value that doesn't match the type-hint is a field error. A callable
@@ -70,6 +70,29 @@ class LazyLoadParameters extends Container
         // strictify builds and files for the run
         if ($reflection->getAttributes(Depends::class) !== []) {
             return parent::get($id, $reflection);
+        }
+
+        // An option attribute resolves the value of the parameter itself
+        foreach ($reflection->getAttributes() as $attribute) {
+            $name = $attribute->getName();
+            if (! is_subclass_of($name, Dependency::class)) {
+                continue;
+            }
+
+            // strictify hands the value an option resolves to the parameter as
+            // it is, without hydration. An option reads a single entry, so a
+            // class type-hint it cannot build is a declaration error: dropping
+            // the option lets the payload hydrate the parameter instead.
+            if ($reflection instanceof ReflectionParameter && $this->hasClassType($reflection)) {
+                throw new ValidationException([
+                    is_string($id) ? $id : $reflection->getName() => [
+                        'Option attributes read a single entry of the request into a built-in type-hint. '
+                            .'Drop the option attribute to hydrate the parameter from the request payload.',
+                    ],
+                ]);
+            }
+
+            throw new NotFoundException(sprintf('No definition for "%s".', $id));
         }
 
         // A model resolves the properties its payload leaves empty from this
@@ -121,10 +144,9 @@ class LazyLoadParameters extends Container
     protected function resolvePayload(string $fieldName, ReflectionParameter $parameter): mixed
     {
         $request = $this->providedParameters['request'];
-        $fromParams = $this->getFromParams($parameter, $request);
 
         if (! $parameter->hasType() || $this->hasBuiltinType($parameter)) {
-            $allParams = $fromParams ?? $this->getUrlOrQueryParams($request);
+            $allParams = $this->getUrlOrQueryParams($request);
             if (array_key_exists($fieldName, $allParams)) {
                 return $allParams[$fieldName];
             }
@@ -134,7 +156,7 @@ class LazyLoadParameters extends Container
             throw new NotFoundException(sprintf('No definition for "%s".', $fieldName));
         }
 
-        $allParams = $fromParams ?? $this->getJsonOrBodyParams($request);
+        $allParams = $this->getJsonOrBodyParams($request);
         if ($allParams === [] && $parameter->isDefaultValueAvailable()) {
             throw new NotFoundException(sprintf('No definition for "%s".', $fieldName));
         }
@@ -215,26 +237,6 @@ class LazyLoadParameters extends Container
         }
 
         return $classNames;
-    }
-
-    /**
-     * Retrieves the payload that the user wants to use for the request.
-     *
-     * @return array|null - A list of parameters to be used or null if nothing specified
-     */
-    protected function getFromParams(ReflectionParameter $parameter, WP_REST_Request $request): ?array
-    {
-        $allFrom = $parameter->getAttributes(From::class, ReflectionAttribute::IS_INSTANCEOF);
-        if ($allFrom === []) {
-            return null;
-        }
-
-        $allParams = [];
-        foreach ($allFrom as $from) {
-            $allParams = array_merge($from->newInstance()->getParams($request), $allParams);
-        }
-
-        return $allParams;
     }
 
     /**

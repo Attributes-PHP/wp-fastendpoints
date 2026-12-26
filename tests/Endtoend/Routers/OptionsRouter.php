@@ -81,6 +81,11 @@ function (
     ];
 });
 
+$router->get('header-name', #[CallConfigs(strict: false)]
+function (#[Header('post-id')] int $postId): int {
+    return $postId;
+});
+
 $router->get('cookie', #[CallConfigs(strict: false)]
 function (
     #[Cookie, Alias('post_id')]

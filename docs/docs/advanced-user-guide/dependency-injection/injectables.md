@@ -50,7 +50,7 @@ $router->get('/hello', function (#[Depends, Alias('hello_world')] string $hello)
 
 #### Building a dependency once
 
-The values a factory builds are kept for the whole request, permission handlers included. Add `cache: true` to the
+The values a factory builds are kept for the whole request, permission handlers included. Add `useCache: true` to the
 points that should reuse a value built earlier in the request:
 
 ```php
@@ -59,7 +59,7 @@ use Attributes\Strictify\Depends;
 
 $router->inject('currentUser', fn (): WP_User => wp_get_current_user());
 
-$router->get('/posts', function (#[Depends(cache: true)] WP_User $user) {
+$router->get('/posts', function (#[Depends(useCache: true)] WP_User $user) {
     // reuse the user the permission handler already built
 }))
 ->permission(function (#[Depends] WP_User $currentUser) {

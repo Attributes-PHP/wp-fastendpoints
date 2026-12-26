@@ -8,9 +8,9 @@ use Attribute;
 use WP_REST_Request;
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
-class Url implements From
+class Url extends Option
 {
-    public function getParams(WP_REST_Request $request): array
+    protected function params(WP_REST_Request $request): array
     {
         return $request->get_url_params();
     }

@@ -75,9 +75,9 @@ test('Injects dependencies', function () {
 
 test('Builds a cached dependency once', function () {
     $endpoint = new Endpoint('POST', '/inject', function (
-        #[Depends(cache: true), Alias('getFirstName')]
+        #[Depends(useCache: true), Alias('getFirstName')]
         string $firstName,
-        #[Depends(cache: true)]
+        #[Depends(useCache: true)]
         string $user,
     ) {
         return "$firstName $user";
@@ -95,9 +95,9 @@ test('Builds a cached dependency once', function () {
             return 'Gil';
         },
         'user' => function (
-            #[Depends(cache: true), Alias('getFirstName')]
+            #[Depends(useCache: true), Alias('getFirstName')]
             string $firstName,
-            #[Depends(cache: true), Alias('getLastName')]
+            #[Depends(useCache: true), Alias('getLastName')]
             string $lastName,
         ) use (&$calledTimes) {
             $calledTimes['user']++;
@@ -122,7 +122,7 @@ test('Builds a cached dependency once', function () {
 test('Builds a dependency once per request', function () {
     Depends::cacheScope(per: 'request');
     $builds = 0;
-    $endpoint = new Endpoint('GET', '/inject', fn (#[Depends(cache: true)] int $next) => $next);
+    $endpoint = new Endpoint('GET', '/inject', fn (#[Depends(useCache: true)] int $next) => $next);
     $endpoint->setDefinitions([
         'next' => function () use (&$builds) {
             $builds++;
@@ -298,36 +298,78 @@ test('Reports a class type-hint it cannot hydrate', function () {
 
 // Options
 
-test('Load parameters from their respective options', function (int|array $post) {
-    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] string $userIds, #[Json] int|Post $post) {
+test('Load parameters from their respective options', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] string $userIds, #[Json] int $post) {
         return [
             'userIds' => $userIds,
-            'post' => is_int($post) ? $post : $post->toDict(),
+            'post' => $post,
         ];
     });
     $req = Mockery::mock(WP_REST_Request::class);
-    $req->allows('get_headers')->andReturn(['userIds' => '10,20,30']);
     $req->allows('get_header')->with('userIds')->andReturn('10,20,30');
-    $req->allows('get_json_params')->andReturn(is_int($post) ? ['post' => $post] : $post);
+    $req->allows('get_json_params')->andReturn(['post' => 1]);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('status', 200)
         ->toHaveProperty('data', [
             'userIds' => '10,20,30',
-            'post' => is_int($post)
-                ? $post
-                : [
-                    'id' => null,
-                    'postAuthor' => 11,
-                    'postTitle' => 'My first post',
-                    'postStatus' => 'publish',
-                    'postType' => null,
-                ],
+            'post' => 1,
         ]);
-})
-    ->with([1, [['post_author' => 11, 'post_title' => 'My first post', 'post_status' => 'publish']]])
-    ->group('di', 'lazyload', 'options');
+})->group('di', 'lazyload', 'options');
+
+test('Resolves the header the option name declares', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', fn (#[Header('x-token')] string $token) => $token);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_header')->with('x-token')->andReturn('secret');
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('status', 200)
+        ->toHaveProperty('data', 'secret');
+})->group('di', 'lazyload', 'options');
+
+test('Rejects an option attribute on a class type-hint', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', fn (#[Json] Post $post) => $post->toDict());
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_json_params')->andReturn(['post_title' => 'My first post']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 422)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                'post' => [
+                    'Option attributes read a single entry of the request into a built-in type-hint. '
+                        .'Drop the option attribute to hydrate the parameter from the request payload.',
+                ],
+            ],
+        ]);
+})->group('di', 'lazyload', 'options');
+
+test('Hydrates the model arm of a union type hint', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', fn (int|Post $post) => is_int($post) ? $post : $post->toDict());
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn([]);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn([
+        'post_author' => 11,
+        'post_title' => 'My first post',
+        'post_status' => 'publish',
+    ]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [
+            'id' => null,
+            'postAuthor' => 11,
+            'postTitle' => 'My first post',
+            'postStatus' => 'publish',
+            'postType' => null,
+        ]);
+})->group('di', 'lazyload');
 
 test('Unable to find parameter', function () {
     $endpoint = new Endpoint('POST', '/lazyload', function (#[Query] string|int $missing) {
@@ -342,7 +384,7 @@ test('Unable to find parameter', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                'missing' => ['Field is required'],
+                'missing' => ['Must be integer or string'],
             ],
         ]);
 })->group('di', 'lazyload');
@@ -371,8 +413,9 @@ test('Coerces a request value when the handler is not strict', function () {
 })->group('di', 'lazyload');
 
 test('Uses the default value of a missing parameter', function () {
-    $endpoint = new Endpoint('POST', '/lazyload', fn (#[Query] int $missing = 10) => $missing);
+    $endpoint = new Endpoint('POST', '/lazyload', fn (int $missing = 10) => $missing);
     $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
     $req->allows('get_query_params')->andReturn(['hello' => 10]);
 
     expect($endpoint->callback($req))

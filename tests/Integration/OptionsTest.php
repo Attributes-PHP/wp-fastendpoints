@@ -165,6 +165,15 @@ test('Header option', function (mixed $value, mixed $expectedValue) {
     ->with('header')
     ->group('options', 'header');
 
+test('Header option with the name declared on the attribute', function () {
+    $request = new WP_REST_Request('GET', '/options/v1/header-name');
+    $request->set_header('post-id', '10');
+
+    $response = $this->server->dispatch($request);
+    expect($response->get_status())->toBe(200);
+    expect($response->get_data())->toBeInt()->toBe(10);
+})->group('options', 'header');
+
 // Cookie
 
 test('Cookie option', function (mixed $value, mixed $expectedValue) {

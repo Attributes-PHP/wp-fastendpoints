@@ -255,7 +255,7 @@ class Router implements RouterContract
      *
      * This should be useful to share common dependencies across multiple handlers e.g. database connection.
      * Handlers declare the dependency with a #[Depends] parameter, which makes strictify call this factory and
-     * inject the result. Add #[Depends(cache: true)] to build it once per request.
+     * inject the result. Add #[Depends(useCache: true)] to build it once per request.
      *
      * @param  string  $name  The dependency name.
      * @param  callable  $handler  The factory which resolves the dependency.

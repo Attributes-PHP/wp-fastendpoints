@@ -52,10 +52,9 @@ a JSON string is a client error, not something to coerce.
 
     ```php
     <?php
-    use Attributes\Strictify\Fields\Alias;
     use Attributes\Wp\FastEndpoints\Options\Header;
 
-    $router->get('/user', function (#[Header, Alias('authorization')] string $token) {
+    $router->get('/user', function (#[Header('authorization')] string $token) {
         // Your logic
     });
     ```
@@ -90,6 +89,10 @@ $router->get('(?P<post_id>[\d]+)', #[CallConfigs(strict: false)] function (#[Ali
 });
 ```
 
+An option attribute takes the entry name as its own argument, so a parameter that reads from a specific source needs
+no separate `#[Alias]`: `#[Header('authorization')] string $token` reads the `authorization` header, and
+`#[Query('post_id')] int $postId` reads the `post_id` query parameter.
+
 To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
 
 ```php
@@ -111,8 +114,9 @@ carries `strict`, described above. See
 For more complex types of data structures we can rely on custom classes. If you know how to write a class you know how
 to validate a request in WP-FastEndpoints.
 
-By default, when you rely on type-hints from custom classes WP-FastEndpoints will look for the data either in the
-JSON or body of the current request. However, as with built-in type-hints, this behaviour can be changed via *#[Attributes]*.
+By default, when you rely on type-hints from custom classes WP-FastEndpoints looks for the data in the JSON or body
+of the current request and hydrates the model from it. Option attributes read a single entry into a built-in
+type-hint, so a class type-hint takes the payload as it comes.
 
 ```php
 <?php
@@ -130,29 +134,12 @@ class Post extends BaseModel {
     validates. Built-in type-hints and the special classes below don't need it.
 
 
-=== "Looks-up for JSON or body parameters"
-
-    ```php
-    <?php
-    $router->post('/posts', function (Post $post) {
-        return wp_insert_post($post->toDict(), true);
-    });
-    ```
-
-
-
-
-=== "Looks-up for URL or query parameters"
-
-    ```php
-    <?php
-    use Attributes\Wp\FastEndpoints\Options\Url;    
-    use Attributes\Wp\FastEndpoints\Options\Query;
-
-    $router->post('/posts', function (#[Url, Query] Post $post) {
-        // Your logic
-    });
-    ```
+```php
+<?php
+$router->post('/posts', function (Post $post) {
+    return wp_insert_post($post->toDict(), true);
+});
+```
 
 
 
