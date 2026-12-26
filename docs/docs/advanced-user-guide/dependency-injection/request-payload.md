@@ -16,15 +16,17 @@ data in the url or in the query parameters, in this order. However, if desired t
 Handlers coerce values to their type-hints: WordPress hands url, query, header, cookie and form values over as
 strings, so a route such as `(?P<ID>[\d]+)` filled into `int $ID` receives the integer `10` for the string `'10'`.
 
-When a value must match the type-hint exactly, declare `#[CallConfigs(strict: true)]` on the handler and a
-mismatch such as the string `'10'` for `int $ID` reports `Must be integer`:
+When a value must match the type-hint exactly, declare `#[CallConfigs(strict: true)]` on the handler. JSON
+payloads are typed by the client, so a string sent where an integer is declared reports `Must be integer`
+instead of being coerced:
 
 ```php
 <?php
 use Attributes\Strictify\CallConfigs;
+use Attributes\Wp\FastEndpoints\Options\Json;
 
-$router->get('/posts/(?P<ID>[\d]+)', #[CallConfigs(strict: true)] function (int $ID) {
-    return get_post($ID);
+$router->post('/posts', #[CallConfigs(strict: true)] function (#[Json] int $id) {
+    return get_post($id);
 });
 ```
 
@@ -50,7 +52,7 @@ The attribute is per handler. Models follow the run too, unless the model itself
     <?php
     use Attributes\Wp\FastEndpoints\Options\Header;
 
-    $router->get('/user', function (#[Header('authorization')] string $token) {
+    $router->get('/user', function (#[Header('Authorization')] string $token) {
         // Your logic
     });
     ```
@@ -85,8 +87,9 @@ $router->get('(?P<post_id>[\d]+)', function (#[Alias('post_id')] int $postId) {
 ```
 
 An option attribute takes the entry name as its own argument, so a parameter that reads from a specific source needs
-no separate `#[Alias]`: `#[Header('authorization')] string $token` reads the `authorization` header, and
-`#[Query('post_id')] int $postId` reads the `post_id` query parameter.
+no separate `#[Alias]`: `#[Header('Authorization')] string $token` reads the `Authorization` header — WordPress
+canonicalizes header names, so any case resolves — and `#[Query('post_id')] int $postId` reads the `post_id`
+query parameter.
 
 To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
 
