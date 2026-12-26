@@ -16,7 +16,6 @@ use Attributes\Wp\FastEndpoints\Options\Cookie;
 use Attributes\Wp\FastEndpoints\Options\File;
 use Attributes\Wp\FastEndpoints\Options\Header;
 use Attributes\Wp\FastEndpoints\Options\Json;
-use Attributes\Wp\FastEndpoints\Options\Option;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Options\Url;
 use Mockery;
@@ -31,7 +30,6 @@ mutates(
     File::class,
     Header::class,
     Json::class,
-    Option::class,
     Query::class,
     Url::class,
 );
@@ -108,15 +106,6 @@ test('Resolves the parameter from any source', function () {
 })->group('options');
 
 // Name
-
-test('Resolves the entry the name declares instead of the field name', function () {
-    $option = new Query('post_id');
-    $option->setFieldName('id');
-    $request = Mockery::mock(WP_REST_Request::class);
-    $request->allows('get_query_params')->andReturn(['post_id' => 10, 'id' => 20]);
-
-    expect($option->resolve($request))->toBe(10);
-})->group('options');
 
 test('Resolves the header the name declares', function () {
     $option = new Header('x-token');

@@ -57,11 +57,9 @@ test('Inject Post via ID', function (?array $jsonBody) {
     expect($data)
         ->toBeArray()
         ->toBe([
-            'ID' => $postId,
             'post_author' => $userId,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })
     ->with([
@@ -98,11 +96,9 @@ test('Inject Post via JSON data', function (bool $isJson) {
     expect($data)
         ->toBeArray()
         ->toBe([
-            'ID' => 10,
             'post_author' => 15,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })
     ->with([true, false])

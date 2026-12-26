@@ -232,11 +232,9 @@ test('Validates dependencies', function () {
         ->toHaveProperty('data', [
             'id' => 15,
             'post' => [
-                'id' => 10,
                 'postAuthor' => 1,
                 'postTitle' => 'My title',
                 'postStatus' => 'publish',
-                'postType' => 'post',
             ],
             'anyValue' => 'My value',
         ]);
@@ -257,11 +255,9 @@ test('Hydrates a BaseModel parameter from the request body', function () {
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', [
-            'ID' => null,
             'post_author' => 15,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => null,
         ]);
 })->group('di', 'validation');
 
@@ -363,11 +359,9 @@ test('Hydrates the model arm of a union type hint', function () {
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', [
-            'id' => null,
             'postAuthor' => 11,
             'postTitle' => 'My first post',
             'postStatus' => 'publish',
-            'postType' => null,
         ]);
 })->group('di', 'lazyload');
 

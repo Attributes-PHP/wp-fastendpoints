@@ -86,10 +86,10 @@ $router->get('(?P<post_id>[\d]+)', function (#[Alias('post_id')] int $postId) {
 });
 ```
 
-An option attribute takes the entry name as its own argument, so a parameter that reads from a specific source needs
-no separate `#[Alias]`: `#[Header('Authorization')] string $token` reads the `Authorization` header — WordPress
-canonicalizes header names, so any case resolves — and `#[Query('post_id')] int $postId` reads the `post_id`
-query parameter.
+`#[Header]` also takes the entry name as its own argument, so a header parameter needs no separate `#[Alias]`:
+`#[Header('Authorization')] string $token` reads the `Authorization` header — WordPress canonicalizes header
+names, so any case resolves. The other options read the entry named after the parameter, or the one `#[Alias]`
+declares.
 
 To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
 

@@ -5,6 +5,7 @@ namespace Attributes\Wp\FastEndpoints\Tests\Models;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\NoSerialize;
 use Attributes\Strictify\ModelConfigs;
 
 enum Status: string
@@ -23,7 +24,7 @@ enum Type: string
 #[ModelConfigs(aliasGenerator: 'snake', strict: false)]
 class Post extends BaseModel
 {
-    #[Alias('ID'), Positive]
+    #[Alias('ID'), Positive, NoSerialize]
     public ?int $id = null;
 
     #[Positive]
@@ -33,6 +34,7 @@ class Post extends BaseModel
 
     public Status $postStatus;
 
+    #[NoSerialize]
     public ?Type $postType = null;
 }
 

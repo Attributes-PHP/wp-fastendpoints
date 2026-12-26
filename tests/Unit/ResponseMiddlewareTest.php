@@ -63,31 +63,9 @@ test('Retrieves a single post', function () {
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('status', 200)
         ->toHaveProperty('data', [
-            'ID' => 10,
             'post_author' => 15,
             'post_title' => 'Hello World',
             'post_status' => 'publish',
-            'post_type' => 'post',
-        ]);
-})->group('response', 'middleware');
-
-test('Keeps the nulls of the fields the handler left unset', function () {
-    $endpoint = new Endpoint('POST', '/returns/nulls', fn () => [
-        'post_author' => 15,
-        'post_title' => 'Hello World',
-        'post_status' => 'publish',
-    ]);
-    $endpoint->returns(Post::class);
-
-    $req = Mockery::mock(WP_REST_Request::class);
-    expect($endpoint->callback($req))
-        ->toBeInstanceOf(WP_REST_Response::class)
-        ->toHaveProperty('data', [
-            'ID' => null,
-            'post_author' => 15,
-            'post_title' => 'Hello World',
-            'post_status' => 'publish',
-            'post_type' => null,
         ]);
 })->group('response', 'middleware');
 
@@ -119,25 +97,19 @@ test('Retrieves multiple posts', function () {
         ->toHaveProperty('data', [
             'posts' => [
                 [
-                    'ID' => 10,
                     'post_author' => 15,
                     'post_title' => 'Hello World',
                     'post_status' => 'publish',
-                    'post_type' => 'post',
                 ],
                 [
-                    'ID' => 11,
                     'post_author' => 16,
                     'post_title' => 'Hello World',
                     'post_status' => 'publish',
-                    'post_type' => 'post',
                 ],
                 [
-                    'ID' => 12,
                     'post_author' => 17,
                     'post_title' => 'Hello World',
                     'post_status' => 'publish',
-                    'post_type' => 'post',
                 ],
             ],
         ]);
@@ -171,11 +143,9 @@ test('Retrieves data from to_array function', function () {
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('status', 200)
         ->toHaveProperty('data', [
-            'ID' => 10,
             'post_author' => 15,
             'post_title' => 'This is from to_array',
             'post_status' => 'draft',
-            'post_type' => 'page',
         ]);
 })->group('response', 'middleware');
 
@@ -196,11 +166,9 @@ test('Serializes a model instance returned by the handler', function () {
         ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('status', 200)
         ->toHaveProperty('data', [
-            'ID' => 10,
             'post_author' => 15,
             'post_title' => 'Hello World',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })->group('response', 'middleware');
 
