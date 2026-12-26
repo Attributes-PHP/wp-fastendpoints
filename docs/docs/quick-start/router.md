@@ -121,7 +121,7 @@ When a request is received, the following happens:
    and then 2) [*get_query_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_query_params/)
 3. Lastly, if neither WP_Error or WP_REST_Response is returned by the handler, the `returns(Post::class)` will ensure
    that the response sent to the client will only contain the fields specified in the `MyPlugin\Api\Models\Post` class. You
-   could also hide some fields via the `Attributes\Strictify\Fields\Sensitive` attribute
+   could also hide some fields via the `Attributes\Strictify\Fields\NoSerialize` attribute
 
 ## Delete a post
 

@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6c7d652fad3ec3fce7863a42d67987a8",
+    "content-hash": "786cf56a422cf1e0a2e96b307cd0cf25",
     "packages": [
         {
             "name": "attributes-php/strictify",
-            "version": "v1.8.0",
+            "version": "v1.9.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Attributes-PHP/strictify.git",
-                "reference": "983938c874ef1e55549fe55372d3458c295e0399"
+                "reference": "9147281a986df1a74385738366ed8614cb8b135d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/983938c874ef1e55549fe55372d3458c295e0399",
-                "reference": "983938c874ef1e55549fe55372d3458c295e0399",
+                "url": "https://api.github.com/repos/Attributes-PHP/strictify/zipball/9147281a986df1a74385738366ed8614cb8b135d",
+                "reference": "9147281a986df1a74385738366ed8614cb8b135d",
                 "shasum": ""
             },
             "require": {
@@ -53,9 +53,9 @@
             ],
             "support": {
                 "issues": "https://github.com/Attributes-PHP/strictify/issues",
-                "source": "https://github.com/Attributes-PHP/strictify/tree/v1.8.0"
+                "source": "https://github.com/Attributes-PHP/strictify/tree/v1.9.0"
             },
-            "time": "2026-12-26T09:00:49+00:00"
+            "time": "2026-12-26T18:40:14+00:00"
         },
         {
             "name": "attributes-php/wp-fastendpoints-contracts",
