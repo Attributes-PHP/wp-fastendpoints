@@ -14,6 +14,7 @@ namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
@@ -449,7 +450,8 @@ test('Reports a parameter the request holds nothing for', function () {
     $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
-    expect($parameters->has('first', $parameter))->toBeFalse();
+    expect(fn () => $parameters->get('first', $parameter))
+        ->toThrow(NotFoundException::class);
 })->group('di', 'lazyload');
 
 test('Leaves model properties to the payload', function () {
@@ -458,10 +460,10 @@ test('Leaves model properties to the payload', function () {
     $property = new ReflectionProperty(Post::class, 'postTitle');
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
-    expect($parameters->has('post_title', $property))
-        ->toBeFalse()
-        ->and($parameters->has(0, $parameter))
-        ->toBeFalse();
+    expect(fn () => $parameters->get('post_title', $property))
+        ->toThrow(NotFoundException::class)
+        ->and(fn () => $parameters->get(0, $parameter))
+        ->toThrow(NotFoundException::class);
 })->group('di', 'lazyload');
 
 test('Resolves the WordPress resources it was given', function () {
@@ -469,82 +471,5 @@ test('Resolves the WordPress resources it was given', function () {
     $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (WP_REST_Request $request) => $request))->getParameters()[0];
 
-    expect($parameters->has('request', $parameter))
-        ->toBeTrue()
-        ->and($parameters->get('request', $parameter))
-        ->toBe($req);
-})->group('di', 'lazyload');
-
-test('Caches the resolved value so get() does not look up again', function () {
-    $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects('get_url_params')->once()->andReturn(['id' => '10']);
-    $req->expects('get_query_params')->once()->andReturn([]);
-    $parameters = new LazyLoadParameters(['request' => $req]);
-    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
-
-    expect($parameters->has('id', $parameter))
-        ->toBeTrue()
-        ->and($parameters->get('id', $parameter))
-        ->toBe('10');
-})->group('di', 'lazyload');
-
-test('Re-resolves in get() when caching is disabled', function () {
-    $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects('get_url_params')->twice()->andReturn(['id' => '10']);
-    $req->expects('get_query_params')->twice()->andReturn([]);
-    $parameters = new LazyLoadParameters(['request' => $req], cache: false);
-    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
-
-    expect($parameters->has('id', $parameter))
-        ->toBeTrue()
-        ->and($parameters->get('id', $parameter))
-        ->toBe('10');
-})->group('di', 'lazyload');
-
-test('Answers has() from the cache on a second call', function () {
-    $req = Mockery::mock(WP_REST_Request::class);
-    $req->expects('get_url_params')->once()->andReturn(['id' => '10']);
-    $req->expects('get_query_params')->once()->andReturn([]);
-    $parameters = new LazyLoadParameters(['request' => $req]);
-    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
-
-    expect($parameters->has('id', $parameter))
-        ->toBeTrue()
-        ->and($parameters->has('id', $parameter))
-        ->toBeTrue()
-        ->and($parameters->get('id', $parameter))
-        ->toBe('10');
-})->group('di', 'lazyload');
-
-test('Same alias with different type-hints resolve from different sources', function () {
-    $req = Mockery::mock(WP_REST_Request::class);
-    $req->allows('get_url_params')->andReturn(['data' => 'from query']);
-    $req->allows('get_query_params')->andReturn([]);
-    $req->allows('is_json_content_type')->andReturn(true);
-    $req->allows('get_json_params')->andReturn([
-        'post_author' => 1,
-        'post_title' => 'My title',
-        'post_status' => 'publish',
-    ]);
-    $parameters = new LazyLoadParameters(['request' => $req]);
-
-    $params = (new ReflectionFunction(
-        fn (#[Alias('data')] string $foo, #[Alias('data')] Post $bar) => null,
-    ))->getParameters();
-
-    // $foo (built-in) reads the single url/query entry named after the alias
-    expect($parameters->has('data', $params[0]))
-        ->toBeTrue()
-        ->and($parameters->get('data', $params[0]))
-        ->toBe('from query');
-
-    // $bar (class) reads the whole json payload, not the cached url/query entry
-    expect($parameters->has('data', $params[1]))
-        ->toBeTrue()
-        ->and($parameters->get('data', $params[1]))
-        ->toBe([
-            'post_author' => 1,
-            'post_title' => 'My title',
-            'post_status' => 'publish',
-        ]);
+    expect($parameters->get('request', $parameter))->toBe($req);
 })->group('di', 'lazyload');

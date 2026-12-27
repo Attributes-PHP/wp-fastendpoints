@@ -5,22 +5,11 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Options;
 
 use Attribute;
-use Attributes\Strictify\Fields\Dependency;
 use WP_REST_Request;
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
-class File implements Dependency
+class File extends BaseOption
 {
-    /**
-     * The field name strictify resolved for the parameter, alias included
-     */
-    private string $fieldName = '';
-
-    public function setFieldName(string $fieldName): void
-    {
-        $this->fieldName = $fieldName;
-    }
-
     /**
      * The value of the parameter, read from the source this option stands for
      */

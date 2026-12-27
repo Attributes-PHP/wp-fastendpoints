@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Wp\FastEndpoints\Options\Any;
+use Attributes\Wp\FastEndpoints\Options\BaseOption;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
 use Attributes\Wp\FastEndpoints\Options\File;
@@ -25,6 +26,7 @@ use WP_REST_Request;
 
 mutates(
     Any::class,
+    BaseOption::class,
     Body::class,
     Cookie::class,
     File::class,
