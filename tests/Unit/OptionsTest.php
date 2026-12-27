@@ -55,18 +55,36 @@ test('Resolves the url parameter of the field name', function () {
     expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-test('Resolves the json parameter of the field name', function () {
+test('Resolves the whole json payload when no name is given', function () {
     $option = new Json;
     $option->setFieldName('post_id');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_json_params')->andReturn(['post_id' => 10, 'title' => 'Hello']);
+
+    expect($option->resolve($request))->toBe(['post_id' => 10, 'title' => 'Hello']);
+})->group('options');
+
+test('Resolves the json entry the name declares', function () {
+    $option = new Json('post_id');
+    $option->setFieldName('id');
     $request = Mockery::mock(WP_REST_Request::class);
     $request->allows('get_json_params')->andReturn(['post_id' => 10]);
 
     expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-test('Resolves the body parameter of the field name', function () {
+test('Resolves the whole body payload when no name is given', function () {
     $option = new Body;
     $option->setFieldName('post_id');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_body_params')->andReturn(['post_id' => 10, 'title' => 'Hello']);
+
+    expect($option->resolve($request))->toBe(['post_id' => 10, 'title' => 'Hello']);
+})->group('options');
+
+test('Resolves the body entry the name declares', function () {
+    $option = new Body('post_id');
+    $option->setFieldName('id');
     $request = Mockery::mock(WP_REST_Request::class);
     $request->allows('get_body_params')->andReturn(['post_id' => 10]);
 

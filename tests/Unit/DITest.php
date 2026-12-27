@@ -295,7 +295,7 @@ test('Reports a class type-hint it cannot hydrate', function () {
 // Options
 
 test('Load parameters from their respective options', function () {
-    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] string $userIds, #[Json] int $post) {
+    $endpoint = new Endpoint('POST', '/lazyload', function (#[Header] string $userIds, #[Json('post')] int $post) {
         return [
             'userIds' => $userIds,
             'post' => $post,

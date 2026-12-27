@@ -57,11 +57,7 @@ $router->get('json', function (#[Json('post_id')] int $id): int {
     return $id;
 });
 
-$router->get('body', #[CallConfigs(aliasGenerator: 'snake')]
-function (
-    #[Body]
-    int $postId,
-): int {
+$router->get('body', function (#[Body('post_id')] int $postId): int {
     return $postId;
 });
 

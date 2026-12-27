@@ -19,17 +19,21 @@ class Json extends BaseOption
     ) {}
 
     /**
-     * The value of the parameter, read from the source this option stands for
+     * The whole JSON payload when no name is given, so a model or array
+     * type-hint hydrates from it. A single entry when a name is passed.
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        $key = $this->name ?? $this->fieldName;
         $params = $request->get_json_params() ?: [];
 
-        if (! array_key_exists($key, $params)) {
-            throw new NotFoundException(sprintf('No definition for "%s".', $key));
+        if ($this->name === null) {
+            return $params;
         }
 
-        return $params[$key];
+        if (! array_key_exists($this->name, $params)) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $this->name));
+        }
+
+        return $params[$this->name];
     }
 }
