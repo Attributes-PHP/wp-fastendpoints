@@ -474,3 +474,77 @@ test('Resolves the WordPress resources it was given', function () {
         ->and($parameters->get('request', $parameter))
         ->toBe($req);
 })->group('di', 'lazyload');
+
+test('Caches the resolved value so get() does not look up again', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects('get_url_params')->once()->andReturn(['id' => '10']);
+    $req->expects('get_query_params')->once()->andReturn([]);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
+
+    expect($parameters->has('id', $parameter))
+        ->toBeTrue()
+        ->and($parameters->get('id', $parameter))
+        ->toBe('10');
+})->group('di', 'lazyload');
+
+test('Re-resolves in get() when caching is disabled', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects('get_url_params')->twice()->andReturn(['id' => '10']);
+    $req->expects('get_query_params')->twice()->andReturn([]);
+    $parameters = new LazyLoadParameters(['request' => $req], cache: false);
+    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
+
+    expect($parameters->has('id', $parameter))
+        ->toBeTrue()
+        ->and($parameters->get('id', $parameter))
+        ->toBe('10');
+})->group('di', 'lazyload');
+
+test('Answers has() from the cache on a second call', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->expects('get_url_params')->once()->andReturn(['id' => '10']);
+    $req->expects('get_query_params')->once()->andReturn([]);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+    $parameter = (new ReflectionFunction(fn (int $id) => $id))->getParameters()[0];
+
+    expect($parameters->has('id', $parameter))
+        ->toBeTrue()
+        ->and($parameters->has('id', $parameter))
+        ->toBeTrue()
+        ->and($parameters->get('id', $parameter))
+        ->toBe('10');
+})->group('di', 'lazyload');
+
+test('Same alias with different type-hints resolve from different sources', function () {
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn(['data' => 'from query']);
+    $req->allows('get_query_params')->andReturn([]);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn([
+        'post_author' => 1,
+        'post_title' => 'My title',
+        'post_status' => 'publish',
+    ]);
+    $parameters = new LazyLoadParameters(['request' => $req]);
+
+    $params = (new ReflectionFunction(
+        fn (#[Alias('data')] string $foo, #[Alias('data')] Post $bar) => null,
+    ))->getParameters();
+
+    // $foo (built-in) reads the single url/query entry named after the alias
+    expect($parameters->has('data', $params[0]))
+        ->toBeTrue()
+        ->and($parameters->get('data', $params[0]))
+        ->toBe('from query');
+
+    // $bar (class) reads the whole json payload, not the cached url/query entry
+    expect($parameters->has('data', $params[1]))
+        ->toBeTrue()
+        ->and($parameters->get('data', $params[1]))
+        ->toBe([
+            'post_author' => 1,
+            'post_title' => 'My title',
+            'post_status' => 'publish',
+        ]);
+})->group('di', 'lazyload');

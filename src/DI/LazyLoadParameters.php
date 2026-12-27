@@ -30,13 +30,14 @@ use WP_REST_Response;
  * strictify asks whether the container holds a value for a parameter through
  * has(), handing over its reflection, and only reads it through get() when it
  * does. has() resolves the value and files it, so get() reads the cache
- * instead of looking up the request twice. A #[Depends] point reads the
- * definitions the router registered through inject(), which strictify builds
- * and caches on its own. A parameter carrying an option attribute is left to
- * that attribute, which resolves the value from the request source it stands
- * for. Any other parameter is answered with the WordPress resources or the
- * request payload. A parameter the container cannot answer is left to
- * strictify: its default value, its constraints and its own field errors.
+ * instead of looking up the request twice; the $cache flag disables this and
+ * lets get() resolve again. A #[Depends] point reads the definitions the
+ * router registered through inject(), which strictify builds and caches on
+ * its own. A parameter carrying an option attribute is left to that
+ * attribute, which resolves the value from the request source it stands for.
+ * Any other parameter is answered with the WordPress resources or the request
+ * payload. A parameter the container cannot answer is left to strictify: its
+ * default value, its constraints and its own field errors.
  *
  * Values are handed over untouched: the run is loose, so strictify coerces a
  * request value to the type-hint, which is what WordPress' string values need.
@@ -47,8 +48,12 @@ use WP_REST_Response;
 class LazyLoadParameters extends Container
 {
     /**
-     * Values resolved by has(), keyed by field name. strictify always asks
-     * has() before get(), so the lookup runs once and get() reads the cache.
+     * Values resolved by has(), keyed by field name and parameter name.
+     * strictify always asks has() before get(), so the lookup runs once and
+     * get() reads the cache. The parameter name is part of the key because
+     * two parameters can share an alias while reading from different request
+     * sources (a built-in type-hint reads one url/query entry, a class
+     * type-hint reads the whole json/body payload).
      *
      * @var array<string, mixed>
      */
@@ -57,10 +62,12 @@ class LazyLoadParameters extends Container
     /**
      * @param  array{request: WP_REST_Request, response?: WP_REST_Response, endpoint?: Endpoint}  $providedParameters  Known dependencies.
      * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
+     * @param  bool  $cache  Whether has() files the resolved value for get() to read back.
      */
     public function __construct(
         protected array $providedParameters,
         array $definitions = [],
+        private bool $cache = true,
     ) {
         parent::__construct($definitions);
     }
@@ -109,12 +116,20 @@ class LazyLoadParameters extends Container
             return false;
         }
 
+        $key = $this->cacheKey($id, $reflection);
+
+        if ($this->cache && array_key_exists($key, $this->resolved)) {
+            return true;
+        }
+
         $resolved = $this->resolveParameter($id, $reflection);
         if (! $resolved['found']) {
             return false;
         }
 
-        $this->resolved[$id] = $resolved['value'];
+        if ($this->cache) {
+            $this->resolved[$key] = $resolved['value'];
+        }
 
         return true;
     }
@@ -134,8 +149,22 @@ class LazyLoadParameters extends Container
             return parent::get($id, $reflection);
         }
 
+        if (! $this->cache) {
+            return $this->resolveParameter($id, $reflection)['value'];
+        }
+
         // has() resolved and cached the value; read it back without looking up again
-        return $this->resolved[$id];
+        return $this->resolved[$this->cacheKey($id, $reflection)];
+    }
+
+    /**
+     * The cache key of a parameter: its field name and its own name. Two
+     * parameters sharing an alias read from different request sources when
+     * their type-hints differ, so the field name alone would collide.
+     */
+    private function cacheKey(string $id, ReflectionParameter|ReflectionProperty $reflection): string
+    {
+        return $id.':'.$reflection->getName();
     }
 
     /**
