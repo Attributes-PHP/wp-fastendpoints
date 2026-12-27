@@ -119,6 +119,15 @@ test('Resolves the header the name declares', function () {
     expect($option->resolve($request))->toBe('secret');
 })->group('options');
 
+test('Resolves the query entry the name declares', function () {
+    $option = new Query('post_id');
+    $option->setFieldName('postId');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
+})->group('options');
+
 test('Throws when the source holds nothing for the field', function () {
     $option = new Query;
     $option->setFieldName('missing');

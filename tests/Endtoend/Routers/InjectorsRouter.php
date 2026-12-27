@@ -10,8 +10,8 @@
 
 declare(strict_types=1);
 
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
-use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 
@@ -46,8 +46,8 @@ if (! defined('INJECTORS')) {
 
 $router->inject('hello_world', 'hello_world');
 
-$router->get('hello-world', function (
-    #[Depends, Alias('hello_world')]
+$router->get('hello-world', #[CallConfigs(aliasGenerator: 'snake')] function (
+    #[Depends]
     string $helloWorld,
     #[Depends]
     string $hello_world,

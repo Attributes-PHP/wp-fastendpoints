@@ -24,10 +24,11 @@ class Header extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        $value = $request->get_header($this->name ?? $this->fieldName);
+        $key = $this->name ?? $this->fieldName;
+        $value = $request->get_header($key);
 
         if ($value === '') {
-            throw new NotFoundException(sprintf('No definition for "%s".', $this->fieldName));
+            throw new NotFoundException(sprintf('No definition for "%s".', $key));
         }
 
         return $value;

@@ -11,7 +11,6 @@
 declare(strict_types=1);
 
 use Attributes\Strictify\CallConfigs;
-use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\Options\Any;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
@@ -25,8 +24,7 @@ use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 
 $router = new Router('options', 'v1');
 
-$router->get('default/(?P<urlParam>[\d]+)', #[CallConfigs(strict: false)]
-function (
+$router->get('default/(?P<urlParam>[\d]+)', function (
     int $urlParam,
     int $queryParam,
     Post $post,
@@ -38,11 +36,11 @@ function (
     ];
 });
 
-$router->get('query', #[CallConfigs(strict: false)]
+$router->get('query', #[CallConfigs(aliasGenerator: 'snake')]
 function (
-    #[Query, Alias('post_id')]
+    #[Query]
     int $postId,
-    #[Query, Alias('all_posts')]
+    #[Query]
     string $allPosts = '',
 ): array {
     return [
@@ -51,28 +49,27 @@ function (
     ];
 });
 
-$router->get('url/(?P<post_id>[\d]+)', #[CallConfigs(strict: false)]
-function (#[Url] int $post_id): int {
+$router->get('url/(?P<post_id>[\d]+)', function (#[Url] int $post_id): int {
     return $post_id;
 });
 
-$router->get('json', function (#[Json, Alias('post_id')] int $id): int {
+$router->get('json', function (#[Json('post_id')] int $id): int {
     return $id;
 });
 
-$router->get('body', #[CallConfigs(strict: false)]
+$router->get('body', #[CallConfigs(aliasGenerator: 'snake')]
 function (
-    #[Body, Alias('post_id')]
+    #[Body]
     int $postId,
 ): int {
     return $postId;
 });
 
-$router->get('header', #[CallConfigs(strict: false)]
+$router->get('header', #[CallConfigs(aliasGenerator: 'snake')]
 function (
-    #[Header, Alias('post_id')]
+    #[Header]
     int $postId,
-    #[Header, Alias('all_posts')]
+    #[Header]
     string $allPosts = '',
 ): array {
     return [
@@ -81,16 +78,15 @@ function (
     ];
 });
 
-$router->get('header-name', #[CallConfigs(strict: false)]
-function (#[Header('post-id')] int $postId): int {
+$router->get('header-name', function (#[Header('post-id')] int $postId): int {
     return $postId;
 });
 
-$router->get('cookie', #[CallConfigs(strict: false)]
+$router->get('cookie', #[CallConfigs(aliasGenerator: 'snake')]
 function (
-    #[Cookie, Alias('post_id')]
+    #[Cookie]
     int $postId,
-    #[Cookie, Alias('all_posts')]
+    #[Cookie]
     string $allPosts = '',
 ): array {
     return [
@@ -103,13 +99,13 @@ $router->post('file', function (#[File] array $my_file) {
     return $my_file;
 });
 
-$router->post('any', #[CallConfigs(strict: false)]
-function (#[Any, Alias('post_id')] int $postId): int {
+$router->post('any', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Any] int $postId): int {
     return $postId;
 });
 
-$router->post('any/(?P<post_id>[\d]+)', #[CallConfigs(strict: false)]
-function (#[Any, Alias('post_id')] int $postId): int {
+$router->post('any/(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Any] int $postId): int {
     return $postId;
 });
 

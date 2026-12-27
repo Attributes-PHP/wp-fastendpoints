@@ -12,14 +12,23 @@ use WP_REST_Request;
 class Cookie extends BaseOption
 {
     /**
+     * @param  string|null  $name  The entry to read, when it differs from the parameter name
+     */
+    public function __construct(
+        private ?string $name = null,
+    ) {}
+
+    /**
      * The value of the parameter, read from the source this option stands for
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        if (! array_key_exists($this->fieldName, $_COOKIE)) {
-            throw new NotFoundException(sprintf('No definition for "%s".', $this->fieldName));
+        $key = $this->name ?? $this->fieldName;
+
+        if (! array_key_exists($key, $_COOKIE)) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $key));
         }
 
-        return $_COOKIE[$this->fieldName];
+        return $_COOKIE[$key];
     }
 }
