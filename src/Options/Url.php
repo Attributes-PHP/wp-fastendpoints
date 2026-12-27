@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Options;
 
 use Attribute;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use WP_REST_Request;
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
@@ -15,6 +16,12 @@ class Url extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        return $this->readEntry($request->get_url_params());
+        $params = $request->get_url_params();
+
+        if (! array_key_exists($this->fieldName, $params)) {
+            throw new NotFoundException(sprintf('No definition for "%s".', $this->fieldName));
+        }
+
+        return $params[$this->fieldName];
     }
 }
