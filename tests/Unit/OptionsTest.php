@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Wp\FastEndpoints\Options\Any;
 use Attributes\Wp\FastEndpoints\Options\BaseOption;
 use Attributes\Wp\FastEndpoints\Options\Body;
@@ -118,20 +119,20 @@ test('Resolves the header the name declares', function () {
     expect($option->resolve($request))->toBe('secret');
 })->group('options');
 
-test('Resolves no value when the source holds nothing for the field', function () {
+test('Throws when the source holds nothing for the field', function () {
     $option = new Query;
     $option->setFieldName('missing');
     $request = Mockery::mock(WP_REST_Request::class);
     $request->allows('get_query_params')->andReturn(['post_id' => 10]);
 
-    expect($option->resolve($request))->toBeNull();
+    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
 })->group('options');
 
-test('Resolves no value when the header is not set', function () {
+test('Throws when the header is not set', function () {
     $option = new Header;
     $option->setFieldName('missing');
     $request = Mockery::mock(WP_REST_Request::class);
     $request->allows('get_header')->with('missing')->andReturn('');
 
-    expect($option->resolve($request))->toBeNull();
+    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
 })->group('options');

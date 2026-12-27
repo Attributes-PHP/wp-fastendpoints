@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Options;
 
 use Attribute;
+use Attributes\Strictify\Exceptions\NotFoundException;
 use WP_REST_Request;
 
 #[Attribute(Attribute::TARGET_PARAMETER)]
@@ -25,6 +26,10 @@ class Header extends BaseOption
     {
         $value = $request->get_header($this->name ?? $this->fieldName);
 
-        return $value === '' ? null : $value;
+        if ($value === '') {
+            throw new NotFoundException(sprintf('No definition for "%s".', $this->fieldName));
+        }
+
+        return $value;
     }
 }

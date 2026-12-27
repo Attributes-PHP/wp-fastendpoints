@@ -378,7 +378,7 @@ test('Unable to find parameter', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                'missing' => ['Must be integer or string'],
+                'missing' => ['Field is required'],
             ],
         ]);
 })->group('di', 'lazyload');

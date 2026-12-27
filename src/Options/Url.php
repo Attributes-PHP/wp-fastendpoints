@@ -15,6 +15,6 @@ class Url extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        return $request->get_url_params()[$this->fieldName] ?? null;
+        return $this->readEntry($request->get_url_params());
     }
 }

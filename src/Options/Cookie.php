@@ -15,6 +15,6 @@ class Cookie extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        return $_COOKIE[$this->fieldName] ?? null;
+        return $this->readEntry($_COOKIE);
     }
 }

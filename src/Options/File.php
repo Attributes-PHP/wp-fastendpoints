@@ -15,6 +15,6 @@ class File extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        return $request->get_file_params()[$this->fieldName] ?? null;
+        return $this->readEntry($request->get_file_params());
     }
 }

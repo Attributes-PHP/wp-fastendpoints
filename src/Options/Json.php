@@ -15,8 +15,6 @@ class Json extends BaseOption
      */
     public function resolve(WP_REST_Request $request): mixed
     {
-        $params = $request->get_json_params() ?: [];
-
-        return $params[$this->fieldName] ?? null;
+        return $this->readEntry($request->get_json_params() ?: []);
     }
 }
