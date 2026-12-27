@@ -29,13 +29,14 @@ use WP_REST_Response;
  *
  * strictify asks whether the container holds a value for a parameter through
  * has(), handing over its reflection, and only reads it through get() when it
- * does. A #[Depends] point reads the definitions the router registered
- * through inject(), which strictify builds. A parameter carrying an option
- * attribute is left to that attribute, which resolves the value from the
- * request source it stands for. Any other parameter is answered with the
- * WordPress resources or the request payload. A parameter the container
- * cannot answer is left to strictify: its default value, its constraints and
- * its own field errors.
+ * does. has() resolves the value and files it, so get() reads the cache
+ * instead of looking up the request twice. A #[Depends] point reads the
+ * definitions the router registered through inject(), which strictify builds
+ * and caches on its own. A parameter carrying an option attribute is left to
+ * that attribute, which resolves the value from the request source it stands
+ * for. Any other parameter is answered with the WordPress resources or the
+ * request payload. A parameter the container cannot answer is left to
+ * strictify: its default value, its constraints and its own field errors.
  *
  * Values are handed over untouched: the run is loose, so strictify coerces a
  * request value to the type-hint, which is what WordPress' string values need.
@@ -45,6 +46,14 @@ use WP_REST_Response;
  */
 class LazyLoadParameters extends Container
 {
+    /**
+     * Values resolved by has(), keyed by field name. strictify always asks
+     * has() before get(), so the lookup runs once and get() reads the cache.
+     *
+     * @var array<string, mixed>
+     */
+    private array $resolved = [];
+
     /**
      * @param  array{request: WP_REST_Request, response?: WP_REST_Response, endpoint?: Endpoint}  $providedParameters  Known dependencies.
      * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
@@ -100,7 +109,14 @@ class LazyLoadParameters extends Container
             return false;
         }
 
-        return $this->canResolveParameter($id, $reflection);
+        $resolved = $this->resolveParameter($id, $reflection);
+        if (! $resolved['found']) {
+            return false;
+        }
+
+        $this->resolved[$id] = $resolved['value'];
+
+        return true;
     }
 
     /**
@@ -118,82 +134,34 @@ class LazyLoadParameters extends Container
             return parent::get($id, $reflection);
         }
 
-        // has() confirmed the container holds a value for this parameter
-        return $this->resolveParameter($id, $reflection);
+        // has() resolved and cached the value; read it back without looking up again
+        return $this->resolved[$id];
     }
 
     /**
-     * Whether the container holds a value for the parameter: a WordPress
-     * resource it was given, or an entry of the request payload.
-     */
-    protected function canResolveParameter(string $fieldName, ReflectionParameter $parameter): bool
-    {
-        $type = $parameter->getType();
-        $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
-
-        if ($typeName === WP_REST_Request::class) {
-            return isset($this->providedParameters['request']);
-        }
-
-        if ($typeName === WP_REST_Response::class) {
-            return isset($this->providedParameters['response']);
-        }
-
-        if ($typeName === Endpoint::class) {
-            return isset($this->providedParameters['endpoint']);
-        }
-
-        return $this->canResolvePayload($fieldName, $parameter);
-    }
-
-    /**
-     * Whether the request payload holds a value for the parameter.
+     * Resolves the value of a parameter from the WordPress resources or the
+     * request payload, without caching. Returns whether a value was found
+     * alongside it, since null is a valid payload value.
      *
-     * Built-in type-hints read the single entry named after the parameter, in
-     * the url or in the query parameters by default. Class type-hints take the
-     * whole payload instead, which strictify hydrates when it's a BaseModel.
-     */
-    protected function canResolvePayload(string $fieldName, ReflectionParameter $parameter): bool
-    {
-        $request = $this->providedParameters['request'];
-
-        if (! $parameter->hasType() || $this->hasBuiltinType($parameter)) {
-            $allParams = $this->getUrlOrQueryParams($request);
-            if (array_key_exists($fieldName, $allParams)) {
-                return true;
-            }
-        }
-
-        if (! $this->hasClassType($parameter)) {
-            return false;
-        }
-
-        $allParams = $this->getJsonOrBodyParams($request);
-        if ($allParams === [] && $parameter->isDefaultValueAvailable()) {
-            return false;
-        }
-
-        return true;
-    }
-
-    /**
+     * @return array{found: bool, value: mixed}
+     *
      * @throws ValidationException - If the parameter value cannot be built
      */
-    protected function resolveParameter(string $fieldName, ReflectionParameter $parameter): mixed
+    protected function resolveParameter(string $fieldName, ReflectionParameter $parameter): array
     {
         $type = $parameter->getType();
         $typeName = $type instanceof ReflectionNamedType ? $type->getName() : null;
 
         if ($typeName === WP_REST_Request::class) {
-            return $this->providedParameters['request'];
+            return ['found' => true, 'value' => $this->providedParameters['request']];
         }
 
-        if ($typeName === WP_REST_Response::class) {
-            return $this->providedParameters['response'];
+        if ($typeName === WP_REST_Response::class && isset($this->providedParameters['response'])) {
+            return ['found' => true, 'value' => $this->providedParameters['response']];
         }
 
-        if ($typeName === Endpoint::class) {
-            return $this->providedParameters['endpoint'];
+        if ($typeName === Endpoint::class && isset($this->providedParameters['endpoint'])) {
+            return ['found' => true, 'value' => $this->providedParameters['endpoint']];
         }
 
         return $this->resolvePayload($fieldName, $parameter);
@@ -206,22 +174,29 @@ class LazyLoadParameters extends Container
      * the url or in the query parameters by default. Class type-hints take the
      * whole payload instead, which strictify hydrates when it's a BaseModel.
      *
-     * @return mixed The raw payload of the parameter.
+     * @return array{found: bool, value: mixed}
      *
      * @throws ValidationException - If the parameter type-hint cannot be hydrated
      */
-    protected function resolvePayload(string $fieldName, ReflectionParameter $parameter): mixed
+    protected function resolvePayload(string $fieldName, ReflectionParameter $parameter): array
     {
         $request = $this->providedParameters['request'];
 
         if (! $parameter->hasType() || $this->hasBuiltinType($parameter)) {
             $allParams = $this->getUrlOrQueryParams($request);
             if (array_key_exists($fieldName, $allParams)) {
-                return $allParams[$fieldName];
+                return ['found' => true, 'value' => $allParams[$fieldName]];
             }
         }
 
+        if (! $this->hasClassType($parameter)) {
+            return ['found' => false, 'value' => null];
+        }
+
         $allParams = $this->getJsonOrBodyParams($request);
+        if ($allParams === [] && $parameter->isDefaultValueAvailable()) {
+            return ['found' => false, 'value' => null];
+        }
 
         // A class strictify can't hydrate would only reach the handler as a
         // raw array and make the engine raise a TypeError on a library line.
@@ -231,7 +206,7 @@ class LazyLoadParameters extends Container
             ]);
         }
 
-        return $allParams;
+        return ['found' => true, 'value' => $allParams];
     }
 
     /**
