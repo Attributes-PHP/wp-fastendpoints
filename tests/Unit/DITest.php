@@ -14,7 +14,6 @@ namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
-use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
@@ -450,8 +449,7 @@ test('Reports a parameter the request holds nothing for', function () {
     $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
-    expect(fn () => $parameters->get('first', $parameter))
-        ->toThrow(NotFoundException::class);
+    expect($parameters->has('first', $parameter))->toBeFalse();
 })->group('di', 'lazyload');
 
 test('Leaves model properties to the payload', function () {
@@ -460,10 +458,10 @@ test('Leaves model properties to the payload', function () {
     $property = new ReflectionProperty(Post::class, 'postTitle');
     $parameter = (new ReflectionFunction(fn (int $first) => $first))->getParameters()[0];
 
-    expect(fn () => $parameters->get('post_title', $property))
-        ->toThrow(NotFoundException::class)
-        ->and(fn () => $parameters->get(0, $parameter))
-        ->toThrow(NotFoundException::class);
+    expect($parameters->has('post_title', $property))
+        ->toBeFalse()
+        ->and($parameters->has(0, $parameter))
+        ->toBeFalse();
 })->group('di', 'lazyload');
 
 test('Resolves the WordPress resources it was given', function () {
@@ -471,5 +469,8 @@ test('Resolves the WordPress resources it was given', function () {
     $parameters = new LazyLoadParameters(['request' => $req]);
     $parameter = (new ReflectionFunction(fn (WP_REST_Request $request) => $request))->getParameters()[0];
 
-    expect($parameters->get('request', $parameter))->toBe($req);
+    expect($parameters->has('request', $parameter))
+        ->toBeTrue()
+        ->and($parameters->get('request', $parameter))
+        ->toBe($req);
 })->group('di', 'lazyload');
