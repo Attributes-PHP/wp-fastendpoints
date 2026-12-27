@@ -46,7 +46,8 @@ if (! defined('INJECTORS')) {
 
 $router->inject('hello_world', 'hello_world');
 
-$router->get('hello-world', #[CallConfigs(aliasGenerator: 'snake')] function (
+$router->get('hello-world', #[CallConfigs(aliasGenerator: 'snake')]
+function (
     #[Depends]
     string $helloWorld,
     #[Depends]
