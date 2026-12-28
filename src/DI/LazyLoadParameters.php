@@ -18,9 +18,13 @@ use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Strictify\Fields\Dependency;
 use Attributes\Wp\FastEndpoints\Endpoint;
+use Attributes\Wp\FastEndpoints\Options\Body;
+use Attributes\Wp\FastEndpoints\Options\Json;
+use ReflectionIntersectionType;
 use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionProperty;
+use ReflectionType;
 use ReflectionUnionType;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -45,6 +49,8 @@ use WP_REST_Response;
  */
 class LazyLoadParameters extends Container
 {
+    private ?int $bodyParameterCount = null;
+
     /**
      * @param  array{request: WP_REST_Request, response?: WP_REST_Response, endpoint?: Endpoint}  $providedParameters  Known dependencies.
      * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
@@ -134,7 +140,8 @@ class LazyLoadParameters extends Container
      *
      * Built-in type-hints read the single entry named after the parameter, in
      * the url or in the query parameters by default. Class type-hints take the
-     * whole payload instead, which strictify hydrates when it's a BaseModel.
+     * whole payload, or their named entry when the handler declares multiple
+     * body parameters, which strictify hydrates when it's a BaseModel.
      *
      * @return mixed The raw payload of the parameter.
      *
@@ -165,42 +172,81 @@ class LazyLoadParameters extends Container
         // raw array and make the engine raise a TypeError on a library line.
         if (! $this->isHydratable($parameter)) {
             throw new ValidationException([
-                $fieldName => ["Unable to hydrate $fieldName: class type-hints must extend ".BaseModel::class],
+                $fieldName => ["Unable to hydrate $fieldName: the type-hint must declare exactly one BaseModel arm"],
             ]);
+        }
+
+        if ($this->hasMultipleBodyParameters($parameter)) {
+            if (! array_key_exists($fieldName, $allParams)) {
+                throw new NotFoundException(sprintf('No definition for "%s".', $fieldName));
+            }
+
+            return $allParams[$fieldName];
         }
 
         return $allParams;
     }
 
     /**
-     * Whether the parameter type-hint names a BaseModel. A class that does not
-     * exist is reported by strictify itself, before the value is resolved.
+     * Whether the parameter type-hint declares one BaseModel arm that
+     * strictify can hydrate. Intersection members are not union arms.
      */
     protected function isHydratable(ReflectionParameter $parameter): bool
     {
-        foreach ($this->getClassTypeNames($parameter) as $className) {
-            if (is_subclass_of($className, BaseModel::class)) {
-                return true;
+        $type = $parameter->getType();
+
+        if ($type instanceof ReflectionNamedType) {
+            return $this->isBaseModel($type);
+        }
+
+        if (! $type instanceof ReflectionUnionType) {
+            return false;
+        }
+
+        $models = 0;
+        foreach ($type->getTypes() as $arm) {
+            if (! $arm instanceof ReflectionNamedType || $arm->isBuiltin()) {
+                continue;
+            }
+
+            if ($this->isBaseModel($arm)) {
+                $models++;
             }
         }
 
-        return false;
+        return $models === 1;
+    }
+
+    private function isBaseModel(ReflectionNamedType $type): bool
+    {
+        return is_subclass_of($type->getName(), BaseModel::class);
     }
 
     /**
      * Whether the parameter reads a single payload entry, which is the case for
-     * built-in type-hints. Class type-hints read the whole payload instead.
+     * built-in type-hints. Class type-hints read the body payload instead.
      */
     protected function hasBuiltinType(ReflectionParameter $parameter): bool
     {
-        $type = $parameter->getType();
+        return $this->hasBuiltinArm($parameter->getType());
+    }
+
+    private function hasBuiltinArm(?ReflectionType $type): bool
+    {
         if ($type === null) {
             return false;
         }
 
-        $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
-        foreach ($types as $armType) {
-            if ($armType instanceof ReflectionNamedType && $armType->isBuiltin()) {
+        if ($type instanceof ReflectionNamedType) {
+            return $type->isBuiltin();
+        }
+
+        if (! $type instanceof ReflectionUnionType && ! $type instanceof ReflectionIntersectionType) {
+            return false;
+        }
+
+        foreach ($type->getTypes() as $arm) {
+            if ($this->hasBuiltinArm($arm)) {
                 return true;
             }
         }
@@ -223,20 +269,76 @@ class LazyLoadParameters extends Container
      */
     protected function getClassTypeNames(ReflectionParameter $parameter): array
     {
-        $type = $parameter->getType();
+        return $this->classTypeNames($parameter->getType());
+    }
+
+    private function classTypeNames(?ReflectionType $type): array
+    {
         if ($type === null) {
             return [];
         }
 
+        if ($type instanceof ReflectionNamedType) {
+            return $type->isBuiltin() ? [] : [$type->getName()];
+        }
+
+        if (! $type instanceof ReflectionUnionType && ! $type instanceof ReflectionIntersectionType) {
+            return [];
+        }
+
         $classNames = [];
-        $types = $type instanceof ReflectionUnionType ? $type->getTypes() : [$type];
-        foreach ($types as $armType) {
-            if ($armType instanceof ReflectionNamedType && ! $armType->isBuiltin()) {
-                $classNames[] = $armType->getName();
-            }
+        foreach ($type->getTypes() as $arm) {
+            $classNames = [...$classNames, ...$this->classTypeNames($arm)];
         }
 
         return $classNames;
+    }
+
+    private function hasMultipleBodyParameters(ReflectionParameter $parameter): bool
+    {
+        if ($this->bodyParameterCount === null) {
+            $this->bodyParameterCount = 0;
+
+            foreach ($parameter->getDeclaringFunction()->getParameters() as $candidate) {
+                if ($this->isBodyParameter($candidate)) {
+                    $this->bodyParameterCount++;
+                }
+            }
+        }
+
+        return $this->bodyParameterCount > 1;
+    }
+
+    private function isBodyParameter(ReflectionParameter $parameter): bool
+    {
+        if ($parameter->isVariadic() || $parameter->getAttributes(Depends::class) !== []) {
+            return false;
+        }
+
+        $type = $parameter->getType();
+        if (
+            $type instanceof ReflectionNamedType
+            && in_array($type->getName(), [WP_REST_Request::class, WP_REST_Response::class, Endpoint::class], true)
+        ) {
+            return false;
+        }
+
+        foreach ($parameter->getAttributes() as $attribute) {
+            $name = $attribute->getName();
+            if (! is_subclass_of($name, Dependency::class)) {
+                continue;
+            }
+
+            if (! is_a($name, Body::class, true) && ! is_a($name, Json::class, true)) {
+                return false;
+            }
+
+            $arguments = $attribute->getArguments();
+
+            return ($arguments[0] ?? $arguments['name'] ?? null) !== null;
+        }
+
+        return $this->hasClassType($parameter);
     }
 
     /**

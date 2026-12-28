@@ -287,7 +287,7 @@ test('Reports a class type-hint it cannot hydrate', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                'payload' => ['Unable to hydrate payload: class type-hints must extend Attributes\Strictify\BaseModel'],
+                'payload' => ['Unable to hydrate payload: the type-hint must declare exactly one BaseModel arm'],
             ],
         ]);
 })->group('di', 'validation');

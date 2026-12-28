@@ -139,6 +139,34 @@ $router->post('/posts', function (Post $post) {
 });
 ```
 
+A single model parameter receives the whole payload. When a handler declares multiple body parameters, each model
+reads the entry named after it instead:
+
+```php
+<?php
+class Category extends BaseModel {
+    public string $name;
+}
+
+$router->post('/posts', function (Post $post, Category $category) {
+    return [$post->toDict(), $category->toDict()];
+});
+```
+
+```json
+{
+    "post": {
+        "post_title": "My title",
+        "post_content": "My content",
+        "post_status": "publish"
+    },
+    "category": { "name": "News" }
+}
+```
+
+Parameters with a named `#[Body('...')]` or `#[Json('...')]` option also count as body parameters. Query and url
+scalars, the special classes below, and `#[Depends]` injections don't. Union type-hints follow strictify's hydration
+rule: exactly one direct `BaseModel` arm can hydrate; intersections and unions with multiple model arms are rejected.
 
 
 #### How to type-hint arrays?

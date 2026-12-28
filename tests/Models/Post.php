@@ -5,8 +5,11 @@ namespace Attributes\Wp\FastEndpoints\Tests\Models;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\NoSerialize;
+use Attributes\Strictify\Fields\Sequence;
 use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Type as StrictifyType;
 
 enum Status: string
 {
@@ -46,4 +49,29 @@ class MalformedPost extends BaseModel
 {
     #[Positive]
     public string $postTitle;
+}
+
+class Category extends BaseModel
+{
+    public string $name;
+}
+
+class Bulletin extends BaseModel
+{
+    public string $title;
+
+    #[Sequence(StrictifyType::int)]
+    public array $ids;
+
+    #[Dict(key: StrictifyType::string, of: StrictifyType::int)]
+    public array $scores;
+
+    public ?Category $category = null;
+}
+
+interface PostInterface {}
+
+class IntersectionPayload extends BaseModel implements PostInterface
+{
+    public string $name;
 }
