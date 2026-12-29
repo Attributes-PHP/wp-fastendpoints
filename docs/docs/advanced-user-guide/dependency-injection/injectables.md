@@ -86,4 +86,9 @@ $router->get('/posts', function (#[Depends] Post $post) {
 });
 ```
 
+!!! warning "Union factory parameters"
+    Strictify 1.11 hydrates a plain `BaseModel` factory parameter, but not a `BaseModel` arm of a factory union such as
+    `int|Post`; the factory receives the raw array instead. Hydrate the request payload explicitly as above until
+    [strictify#67](https://github.com/Attributes-PHP/strictify/issues/67) is implemented.
+
 Middleware, permission handlers and the endpoint handler itself can all consume dependencies.

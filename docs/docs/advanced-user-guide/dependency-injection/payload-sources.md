@@ -405,7 +405,9 @@ $router->post('/posts', function (Post|Category $payload) {
 });
 ```
 
-Nullable models such as `?Post` still work because they have one model arm plus `null`.
+Nullable models such as `?Post` still work because they have one model arm plus `null`. Sequential trial hydration of
+multiple model arms is tracked in [strictify#66](https://github.com/Attributes-PHP/strictify/issues/66); until strictify
+supports it, declare separate model parameters instead.
 
 `#[Union]` arm order belongs to strictify's validation and coercion, not to WP-FastEndpoints' source selection.
 Handler-parameter enum coercion and ordered `#[Union]` processing are covered by
