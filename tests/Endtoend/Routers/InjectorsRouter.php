@@ -19,16 +19,12 @@ use function Attributes\Strictify\validate;
 
 $router = new Router('injectors', 'v1');
 
-$router->inject('post', function (WP_REST_Request $request) {
-    $postId = $request->get_param('post');
-    if ($postId !== null) {
-        return validate(get_post((int) $postId, 'ARRAY_A'), new Post);
+$router->inject('post', function (int|Post $post) {
+    if ($post instanceof Post) {
+        return $post;
     }
 
-    return validate(
-        $request->is_json_content_type() ? $request->get_json_params() : $request->get_body_params(),
-        new Post,
-    );
+    return validate(get_post($post, 'ARRAY_A'), new Post);
 });
 
 $router->endpoint('GET,POST', 'retrieve', function (#[Depends] Post $post) {

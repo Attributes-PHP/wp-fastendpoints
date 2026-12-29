@@ -77,8 +77,12 @@ request, since the handler and the factory share the same dependencies:
 
 ```php
 <?php
-$router->inject('post', function (WP_REST_Request $request) {
-    return validate(get_post((int) $request->get_param('post'), 'ARRAY_A'), new Post);
+$router->inject('post', function (int|Post $post) {
+    if ($post instanceof Post) {
+        return $post;
+    }
+
+    return validate(get_post($post, 'ARRAY_A'), new Post);
 });
 
 $router->get('/posts', function (#[Depends] Post $post) {
@@ -86,9 +90,7 @@ $router->get('/posts', function (#[Depends] Post $post) {
 });
 ```
 
-!!! warning "Union factory parameters"
-    Strictify 1.11 hydrates a plain `BaseModel` factory parameter, but not a `BaseModel` arm of a factory union such as
-    `int|Post`; the factory receives the raw array instead. Hydrate the request payload explicitly as above until
-    [strictify#67](https://github.com/Attributes-PHP/strictify/issues/67) is implemented.
+A factory union with one direct `BaseModel` arm hydrates an array payload into that model; scalar arms receive their
+scalar values.
 
 Middleware, permission handlers and the endpoint handler itself can all consume dependencies.

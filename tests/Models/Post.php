@@ -24,6 +24,12 @@ enum Type: string
     case POST = 'post';
 }
 
+enum Toggle
+{
+    case Enabled;
+    case Disabled;
+}
+
 #[ModelConfigs(aliasGenerator: 'snake', strict: false)]
 class Post extends BaseModel
 {

@@ -8,6 +8,7 @@ use Attributes\Strictify\Depends;
 use Attributes\Strictify\Fields\Alias;
 use Attributes\Strictify\Fields\Dict;
 use Attributes\Strictify\Fields\Sequence;
+use Attributes\Strictify\Fields\Union;
 use Attributes\Strictify\Type as StrictifyType;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
@@ -294,23 +295,53 @@ test('Prefers the scalar arm of a union from the query', function () {
         ]);
 })->group('di', 'body-plan');
 
-test('Rejects a union with multiple model arms', function () {
-    $endpoint = new Endpoint('POST', '/body', fn (Post|Category $payload) => $payload);
+test('Hydrates each model arm of a union until one accepts the payload', function () {
+    $endpoint = new Endpoint('POST', '/body', function (Post|Category $payload): array {
+        return [
+            'model' => $payload::class,
+            'data' => $payload->toDict(),
+        ];
+    });
     $request = bodyPlanRequest(['name' => 'News']);
 
     expect($endpoint->callback($request))
-        ->toBeInstanceOf(WpError::class)
+        ->toBeInstanceOf(WP_REST_Response::class)
         ->toHaveProperty('data', [
-            'status' => 422,
-            'errors' => [
-                'payload' => ['Unable to hydrate payload: the type-hint must declare exactly one BaseModel arm'],
-            ],
+            'model' => Category::class,
+            'data' => ['name' => 'News'],
         ]);
+})->group('di', 'body-plan');
+
+test('Uses the Union attribute order for model hydration', function () {
+    $endpoint = new Endpoint('POST', '/body', function (
+        #[Union(Category::class, IntersectionPayload::class)]
+        IntersectionPayload|Category $payload,
+    ): string {
+        return $payload::class;
+    });
+    $request = bodyPlanRequest(['name' => 'News']);
+
+    expect($endpoint->callback($request))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', Category::class);
+})->group('di', 'body-plan');
+
+test('Reports validation when no model arm accepts a union payload', function () {
+    $endpoint = new Endpoint('POST', '/body', fn (Post|Category $payload) => $payload);
+    $request = bodyPlanRequest(['unexpected' => 'value']);
+    $result = $endpoint->callback($request);
+
+    expect($result)
+        ->toBeInstanceOf(WpError::class)
+        ->and($result->data['status'])
+        ->toBe(422)
+        ->and($result->data['errors'])
+        ->not->toBeEmpty();
 })->group('di', 'body-plan');
 
 test('Embeds the direct model arm of a DNF union', function () {
     $endpoint = new Endpoint('POST', '/body', function (
-        Post|(IntersectionPayload&PostInterface)|int $post,
+        (IntersectionPayload&PostInterface)|Post|int $post,
         Category $category,
     ): array {
         return [
@@ -331,6 +362,22 @@ test('Embeds the direct model arm of a DNF union', function () {
         ]);
 })->group('di', 'body-plan');
 
+test('Rejects a union without a direct model arm', function () {
+    $endpoint = new Endpoint('POST', '/body', fn (\stdClass|\ArrayObject $payload) => $payload);
+    $request = bodyPlanRequest(['name' => 'News']);
+
+    expect($endpoint->callback($request))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('data', [
+            'status' => 422,
+            'errors' => [
+                'payload' => [
+                    'Unable to hydrate payload: the type-hint must declare at least one direct BaseModel arm',
+                ],
+            ],
+        ]);
+})->group('di', 'body-plan');
+
 test('Rejects a pure intersection instead of hydrating one of its members', function () {
     $endpoint = new Endpoint(
         'POST',
@@ -344,7 +391,9 @@ test('Rejects a pure intersection instead of hydrating one of its members', func
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                'payload' => ['Unable to hydrate payload: the type-hint must declare exactly one BaseModel arm'],
+                'payload' => [
+                    'Unable to hydrate payload: the type-hint must declare at least one direct BaseModel arm',
+                ],
             ],
         ]);
 })->group('di', 'body-plan');

@@ -16,6 +16,7 @@ use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Union;
 use Attributes\Wp\FastEndpoints\DI\LazyLoadParameters;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
@@ -24,6 +25,8 @@ use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
+use Attributes\Wp\FastEndpoints\Tests\Models\Status;
+use Attributes\Wp\FastEndpoints\Tests\Models\Toggle;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Mockery;
@@ -31,6 +34,8 @@ use ReflectionFunction;
 use ReflectionProperty;
 use WP_REST_Request;
 use WP_REST_Response;
+
+use const Attributes\Strictify\T_INT;
 
 beforeEach(function () {
     Depends::cacheScope(per: 'run');
@@ -287,7 +292,9 @@ test('Reports a class type-hint it cannot hydrate', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                'payload' => ['Unable to hydrate payload: the type-hint must declare exactly one BaseModel arm'],
+                'payload' => [
+                    'Unable to hydrate payload: the type-hint must declare at least one direct BaseModel arm',
+                ],
             ],
         ]);
 })->group('di', 'validation');
@@ -364,6 +371,70 @@ test('Hydrates the model arm of a union type hint', function () {
             'postStatus' => 'publish',
         ]);
 })->group('di', 'lazyload');
+
+test('Coerces a request scalar to a backed enum arm of a union', function () {
+    $endpoint = new Endpoint(
+        'GET',
+        '/lazyload',
+        fn (int|Status $status) => $status instanceof Status ? $status->value : $status,
+    );
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn(['status' => 'publish']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 'publish');
+})->group('di', 'lazyload');
+
+test('Coerces a request scalar to a pure enum arm through the Union attribute', function () {
+    $endpoint = new Endpoint(
+        'GET',
+        '/lazyload',
+        fn (#[Union(T_INT, Toggle::class)] int|Toggle $toggle) => $toggle instanceof Toggle ? $toggle->name : $toggle,
+    );
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn(['toggle' => 'Enabled']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 'Enabled');
+})->group('di', 'lazyload');
+
+test('Hydrates the model arm of a union in a dependency factory', function () {
+    $endpoint = new Endpoint('POST', '/lazyload', fn (#[Depends] Post $post) => $post->toDict());
+    $endpoint->setDefinitions(['post' => fn (int|Post $post) => $post]);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn([]);
+    $req->allows('is_json_content_type')->andReturn(true);
+    $req->allows('get_json_params')->andReturn([
+        'post_author' => 11,
+        'post_title' => 'My first post',
+        'post_status' => 'publish',
+    ]);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', [
+            'postAuthor' => 11,
+            'postTitle' => 'My first post',
+            'postStatus' => 'publish',
+        ]);
+})->group('di', 'lazyload', 'depends');
+
+test('Passes the scalar arm through a dependency factory union', function () {
+    $endpoint = new Endpoint('GET', '/lazyload', fn (#[Depends] int|Post $post) => $post);
+    $endpoint->setDefinitions(['post' => fn (int|Post $post) => $post]);
+    $req = Mockery::mock(WP_REST_Request::class);
+    $req->allows('get_url_params')->andReturn([]);
+    $req->allows('get_query_params')->andReturn(['post' => '15']);
+
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', 15);
+})->group('di', 'lazyload', 'depends');
 
 test('Unable to find parameter', function () {
     $endpoint = new Endpoint('POST', '/lazyload', function (#[Query] string|int $missing) {

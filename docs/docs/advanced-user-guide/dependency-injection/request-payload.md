@@ -168,8 +168,8 @@ $router->post('/posts', function (Post $post, Category $category) {
 ```
 
 Parameters with a named `#[Body('...')]` or `#[Json('...')]` option also count as body parameters. Query and url
-scalars, the special classes below, and `#[Depends]` injections don't. Union type-hints follow strictify's hydration
-rule: exactly one direct `BaseModel` arm can hydrate; intersections and unions with multiple model arms are rejected.
+scalars, the special classes below, and `#[Depends]` injections don't. Union type-hints try each direct `BaseModel` arm
+until one hydrates; pure intersections and type-hints without a direct model arm are rejected.
 
 
 #### How to type-hint arrays?

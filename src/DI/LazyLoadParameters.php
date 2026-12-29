@@ -172,7 +172,9 @@ class LazyLoadParameters extends Container
         // raw array and make the engine raise a TypeError on a library line.
         if (! $this->isHydratable($parameter)) {
             throw new ValidationException([
-                $fieldName => ["Unable to hydrate $fieldName: the type-hint must declare exactly one BaseModel arm"],
+                $fieldName => [
+                    "Unable to hydrate $fieldName: the type-hint must declare at least one direct BaseModel arm",
+                ],
             ]);
         }
 
@@ -188,8 +190,8 @@ class LazyLoadParameters extends Container
     }
 
     /**
-     * Whether the parameter type-hint declares one BaseModel arm that
-     * strictify can hydrate. Intersection members are not union arms.
+     * Whether the parameter type-hint declares at least one direct BaseModel
+     * arm that strictify can hydrate. Intersection members are not union arms.
      */
     protected function isHydratable(ReflectionParameter $parameter): bool
     {
@@ -214,7 +216,7 @@ class LazyLoadParameters extends Container
             }
         }
 
-        return $models === 1;
+        return $models > 0;
     }
 
     private function isBaseModel(ReflectionNamedType $type): bool

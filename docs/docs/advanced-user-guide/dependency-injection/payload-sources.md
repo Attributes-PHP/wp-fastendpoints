@@ -374,9 +374,8 @@ $router->post('/posts/filter', function (PostFilter $filter) {
 ```
 
 !!! warning "Direct enum parameters"
-    Standalone enum parameters and enum arms in handler unions are not currently coerced from request scalars. A
-    built-in arm of a union can still resolve its scalar value, but the enum arm reports a validation error. This is
-    tracked in [strictify#65](https://github.com/Attributes-PHP/strictify/issues/65).
+    Standalone enum parameters are not resolved from request scalars by default. Enum arms in handler unions are coerced
+    by strictify when a built-in arm supplies the scalar value, as in `int|Status`.
 
 ### Unions
 
@@ -384,7 +383,8 @@ Union resolution follows this order:
 
 1. If any arm is built-in, try the URL/query entry first. An existing entry wins even if later validation fails.
 2. If that entry is absent and class arms exist, try the JSON/body payload.
-3. Hydrate the payload only when the union has exactly one direct `BaseModel` arm.
+3. Try each direct `BaseModel` arm until one hydrates successfully. Native declaration order applies by default, and
+   `#[Union]` arm order takes precedence.
 
 ```php
 <?php
@@ -392,26 +392,28 @@ $router->post('/posts', function (int|Post $post) {
     // ?post=15       → integer 15 through the built-in arm
     // JSON post data → Post through the model arm
 });
+
+$router->get('/status', function (int|Status $status) {
+    // ?status=publish → Status::PUBLISH through the enum arm
+});
 ```
 
 With multiple body parameters, the model arm reads its embedded entry. A built-in-only union such as `int|string` never
 falls back to the body.
 
-A union with zero or multiple direct model arms is rejected when a payload value is required:
+A union with multiple direct model arms uses the first arm that accepts the payload:
 
 ```php
 $router->post('/posts', function (Post|Category $payload) {
-    // 422: two direct BaseModel arms cannot be hydrated unambiguously.
+    // JSON {"name": "News"} → Category, after Post rejects the payload
 });
 ```
 
-Nullable models such as `?Post` still work because they have one model arm plus `null`. Sequential trial hydration of
-multiple model arms is tracked in [strictify#66](https://github.com/Attributes-PHP/strictify/issues/66); until strictify
-supports it, declare separate model parameters instead.
+If no model arm accepts the payload, strictify reports the last validation error. Type-hints with no direct model arm
+are still rejected when a payload value is required. Nullable models such as `?Post` still work.
 
-`#[Union]` arm order belongs to strictify's validation and coercion, not to WP-FastEndpoints' source selection.
-Handler-parameter enum coercion and ordered `#[Union]` processing are covered by
-[strictify#65](https://github.com/Attributes-PHP/strictify/issues/65).
+`#[Union]` arm order belongs to strictify's validation, coercion, and model hydration, not to WP-FastEndpoints' source
+selection. Exact scalar matches and scalar coercions keep strictify's priority over enum coercion.
 
 ### Intersections
 
