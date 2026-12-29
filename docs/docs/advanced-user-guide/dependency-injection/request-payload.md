@@ -5,6 +5,9 @@ title: "Request payload"
 As you might be already familiar WP-FastEndpoints allows you to fetch request data via function arguments, and optionally
 you can validate that data via type-hinting.
 
+For every option and type-hint with its expected request shape, see the complete
+[Payload sources reference](payload-sources.md).
+
 ### Built-in type-hints
 
 By default, when you rely on built-in PHP types or when no type-hint is used, WP-FastEndpoints will look for the
@@ -25,7 +28,7 @@ instead of being coerced:
 use Attributes\Strictify\CallConfigs;
 use Attributes\Wp\FastEndpoints\Options\Json;
 
-$router->post('/posts', #[CallConfigs(strict: true)] function (#[Json] int $id) {
+$router->post('/posts', #[CallConfigs(strict: true)] function (#[Json('id')] int $id) {
     return get_post($id);
 });
 ```
@@ -88,8 +91,8 @@ $router->get('(?P<post_id>[\d]+)', function (#[Alias('post_id')] int $postId) {
 
 `#[Header]` also takes the entry name as its own argument, so a header parameter needs no separate `#[Alias]`:
 `#[Header('Authorization')] string $token` reads the `Authorization` header — WordPress canonicalizes header
-names, so any case resolves. The other options read the entry named after the parameter, or the one `#[Alias]`
-declares.
+names, so any case resolves. The other single-entry options read the entry named after the parameter, or the one
+`#[Alias]` declares. `#[Body]` and `#[Json]` are the exception: without a name, they return the whole payload.
 
 To do it for every parameter of a handler, put `#[CallConfigs]` above the function:
 
