@@ -18,7 +18,8 @@ one expects.
   `#[CallConfigs(strict: true)]` disables coercion.
 
 Option attributes are intended for built-in and array type-hints. Putting one on a class type-hint is rejected; leave
-model parameters without an option so strictify can hydrate them.
+model parameters without an option so strictify can hydrate them. Strictify currently uses an option provider's raw
+result as the argument instead of hydrating that result into a model.
 
 ## Option attributes
 

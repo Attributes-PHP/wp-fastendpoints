@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
+use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\StrictifyThrowable;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointInterface;
@@ -213,18 +214,21 @@ class Endpoint implements EndpointInterface
     }
 
     /**
-     * /**
      * Adds a response schema to the endpoint. This JSON schema will later on filter the response before sending
      * it to the client. This can be great to:
      * 1) Discard unnecessary properties in the response to avoid the leakage of sensitive data and
      * 2) Making sure that the required data is retrieved.
      *
-     * @param  string|object  $schema  Class name or instance.
+     * @param  string|object  $schema  The BaseModel class name or instance.
      *
      * @throws Exception
      */
     public function returns(string|object $schema): self
     {
+        if (is_object($schema) && ! $schema instanceof BaseModel) {
+            throw new \TypeError('The response schema must be a BaseModel class name or instance.');
+        }
+
         $responseSchema = new ResponseMiddleware($schema);
         $this->onResponseHandlers[] = $responseSchema->onResponse(...);
 
@@ -313,6 +317,10 @@ class Endpoint implements EndpointInterface
         if (is_wp_error($result) || $result instanceof WP_REST_Response) {
             return $result;
         }
+        if ($result instanceof \UnitEnum) {
+            $result = $result instanceof \BackedEnum ? $result->value : $result->name;
+        }
+
         $dependencies['response']->set_data($result);
 
         // onResponse handlers.

@@ -30,15 +30,19 @@ use function Attributes\Strictify\validate;
 class ResponseMiddleware extends Middleware
 {
     /**
-     * The class or instance to be used for validating responses
+     * The BaseModel class name or instance to be used for validating responses
      */
-    protected string|object $schema;
+    protected string|BaseModel $schema;
 
     /**
-     * @param  string|object  $schema  The BaseModel class or instance to be used for validating responses
+     * @param  string|BaseModel  $schema  The BaseModel class name or instance to be used for validating responses
      */
-    public function __construct(string|object $schema)
+    public function __construct(string|BaseModel $schema)
     {
+        if (is_string($schema) && ! is_subclass_of($schema, BaseModel::class)) {
+            throw new \InvalidArgumentException('The response schema must be a BaseModel class name or instance.');
+        }
+
         parent::__construct();
         $this->schema = $schema;
     }
@@ -87,12 +91,9 @@ class ResponseMiddleware extends Middleware
             return $data->toDict(includeSensitive: false, useAlias: true);
         }
 
-        $schema = is_object($this->schema) ? $this->schema : new $this->schema;
-        if ($schema instanceof BaseModel) {
-            return validate((array) $data, $schema)->toDict(includeSensitive: false, useAlias: true);
-        }
+        $schema = is_string($this->schema) ? new $this->schema : $this->schema;
 
-        return $data;
+        return validate((array) $data, $schema)->toDict(includeSensitive: false, useAlias: true);
     }
 
     protected function getData(WP_REST_Request $request, WP_REST_Response $response): mixed

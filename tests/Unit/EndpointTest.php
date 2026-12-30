@@ -15,10 +15,11 @@ namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
-use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\MalformedPost;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
+use Attributes\Wp\FastEndpoints\Tests\Models\Status;
+use Attributes\Wp\FastEndpoints\Tests\Models\Toggle;
 use Brain\Monkey;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
@@ -68,8 +69,7 @@ test('Registering an endpoint', function (bool $withResponseSchema, $permissionC
         'my-custom-arg' => true,
     ];
     if ($withResponseSchema) {
-        $mockedResponseSchema = Mockery::mock(ResponseMiddleware::class);
-        $endpoint->returns($mockedResponseSchema);
+        $endpoint->returns(new Post);
     }
     if (! is_null($permissionCallback)) {
         $endpoint->permission($permissionCallback);
@@ -245,6 +245,20 @@ test('Adding response validation schema', function ($schema) {
         ->and($onResponseHandlers[0])
         ->toBeCallable();
 })->with([[Post::class], ['post-instance']])->group('endpoint', 'returns');
+
+test('Normalizes direct enum responses', function (\UnitEnum $enum, string $expected) {
+    $endpoint = new Endpoint('GET', '/my-endpoint', fn () => $enum);
+    $response = $endpoint->callback(Mockery::mock(WP_REST_Request::class));
+
+    expect($response)
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', $expected);
+})
+    ->with([
+        [Status::PUBLISH, 'publish'],
+        [Toggle::Enabled, 'Enabled'],
+    ])
+    ->group('endpoint', 'returns');
 
 // middleware
 

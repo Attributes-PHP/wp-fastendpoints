@@ -85,15 +85,15 @@ class LazyLoadParameters extends Container
                 continue;
             }
 
-            // strictify hands the value an option resolves to the parameter as
-            // it is, without hydration. An option reads a single entry, so a
-            // class type-hint it cannot build is a declaration error: dropping
-            // the option lets the payload hydrate the parameter instead.
+            // strictify uses an option provider's result as the argument without
+            // hydrating it into a model. Reject class type-hints before a raw
+            // array reaches the engine and raises a TypeError.
             if ($reflection instanceof ReflectionParameter && $this->hasClassType($reflection)) {
                 throw new ValidationException([
                     is_string($id) ? $id : $reflection->getName() => [
-                        'Option attributes read a single entry of the request into a built-in type-hint. '
-                            .'Drop the option attribute to hydrate the parameter from the request payload.',
+                        'This option cannot be used with the declared class type-hint because strictify does not '
+                            .'hydrate option-provider results. Use a built-in or array type-hint, or drop the option '
+                            .'attribute to use the default payload resolver.',
                     ],
                 ]);
             }
@@ -205,18 +205,17 @@ class LazyLoadParameters extends Container
             return false;
         }
 
-        $models = 0;
         foreach ($type->getTypes() as $arm) {
             if (! $arm instanceof ReflectionNamedType || $arm->isBuiltin()) {
                 continue;
             }
 
             if ($this->isBaseModel($arm)) {
-                $models++;
+                return true;
             }
         }
 
-        return $models > 0;
+        return false;
     }
 
     private function isBaseModel(ReflectionNamedType $type): bool

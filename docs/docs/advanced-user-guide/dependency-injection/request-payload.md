@@ -116,8 +116,8 @@ For more complex types of data structures we can rely on custom classes. If you 
 to validate a request in WP-FastEndpoints.
 
 By default, when you rely on type-hints from custom classes WP-FastEndpoints looks for the data in the JSON or body
-of the current request and hydrates the model from it. Option attributes read a single entry into a built-in
-type-hint, so a class type-hint takes the payload as it comes.
+of the current request and hydrates the model from it. Option attributes are intended for built-in and array type-hints;
+class type-hints use the default payload resolver because strictify does not hydrate option-provider results.
 
 ```php
 <?php
