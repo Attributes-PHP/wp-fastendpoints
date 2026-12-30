@@ -1,0 +1,402 @@
+<?php
+
+/**
+ * Holds logic to convert strictify models and type-hints into OpenAPI schemas
+ *
+ * @license MIT
+ */
+
+declare(strict_types=1);
+
+namespace Attributes\Wp\FastEndpoints\OpenApi;
+
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Between;
+use Attributes\Strictify\Fields\Constraints\In;
+use Attributes\Strictify\Fields\Constraints\Max;
+use Attributes\Strictify\Fields\Constraints\Min;
+use Attributes\Strictify\Fields\Constraints\MultipleOf;
+use Attributes\Strictify\Fields\Constraints\Negative;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Constraints\Regex;
+use Attributes\Strictify\Fields\Dict;
+use Attributes\Strictify\Fields\Intersection;
+use Attributes\Strictify\Fields\NoSerialize;
+use Attributes\Strictify\Fields\Sensitive;
+use Attributes\Strictify\Fields\Sequence;
+use Attributes\Strictify\Fields\Union;
+use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Type;
+use BackedEnum;
+use DateTimeInterface;
+use ReflectionAttribute;
+use ReflectionClass;
+use ReflectionEnum;
+use ReflectionIntersectionType;
+use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionProperty;
+use ReflectionType;
+use ReflectionUnionType;
+use UnitEnum;
+
+use function array_key_exists;
+use function array_map;
+use function enum_exists;
+use function is_int;
+use function is_string;
+use function is_subclass_of;
+use function lcfirst;
+use function preg_match;
+use function preg_replace;
+use function str_replace;
+use function strtolower;
+use function ucwords;
+
+/**
+ * Derives OpenAPI schemas from the same metadata strictify validates against:
+ * type-hints, field attributes and model configs. Models are registered as
+ * components and referenced through $ref, so recursive models are supported.
+ */
+final class SchemaGenerator
+{
+    /**
+     * Component schemas collected while generating, keyed by class short name
+     *
+     * @var array<string, array>
+     */
+    private array $components = [];
+
+    /**
+     * Retrieves the component schemas collected so far
+     *
+     * @return array<string, array>
+     */
+    public function getComponents(): array
+    {
+        return $this->components;
+    }
+
+    /**
+     * Retrieves the schema of a strictify model, registering it as a component
+     *
+     * @param  string  $class  A BaseModel subclass.
+     */
+    public function forModel(string $class): array
+    {
+        $name = (new ReflectionClass($class))->getShortName();
+        if (! array_key_exists($name, $this->components)) {
+            // Files the name first so recursive models resolve to a $ref
+            $this->components[$name] = [];
+            $this->components[$name] = $this->modelSchema(new ReflectionClass($class));
+        }
+
+        return ['$ref' => "#/components/schemas/$name"];
+    }
+
+    /**
+     * Retrieves the schema for a reflected type, refined by the field
+     * attributes declared next to it (Sequence, Dict, Union, constraints)
+     *
+     * @param  array<ReflectionAttribute>  $attributes  Attributes declared on the property or parameter.
+     */
+    public function forType(?ReflectionType $type, array $attributes = []): array
+    {
+        $schema = $this->typeSchema($type);
+
+        foreach ($attributes as $attribute) {
+            $instance = $attribute->newInstance();
+            match (true) {
+                $instance instanceof Sequence => $schema = $this->sequenceSchema($instance),
+                $instance instanceof Dict => $schema = $this->dictSchema($instance),
+                $instance instanceof Union => $schema = $this->withNullable(
+                    ['oneOf' => array_map($this->specSchema(...), $instance->of)],
+                    $schema['nullable'] ?? false,
+                ),
+                $instance instanceof Intersection => $schema = [
+                    'allOf' => array_map($this->specSchema(...), $instance->of),
+                ],
+                $instance instanceof Positive => $schema += ['minimum' => 0, 'exclusiveMinimum' => true],
+                $instance instanceof Negative => $schema += ['maximum' => 0, 'exclusiveMaximum' => true],
+                $instance instanceof Min => $schema['minimum'] = $instance->value,
+                $instance instanceof Max => $schema['maximum'] = $instance->value,
+                $instance instanceof Between => $schema += [
+                    'minimum' => $instance->min,
+                    'maximum' => $instance->max,
+                ],
+                $instance instanceof MultipleOf => $schema['multipleOf'] = $instance->value,
+                $instance instanceof Regex => $schema['pattern'] = $this->pattern($instance->regex),
+                $instance instanceof In => $schema['enum'] = $instance->values,
+                default => null,
+            };
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Builds the component schema of a model from its public properties
+     *
+     * @param  ReflectionClass<BaseModel>  $class
+     */
+    private function modelSchema(ReflectionClass $class): array
+    {
+        $configs = ($class->getAttributes(ModelConfigs::class)[0] ?? null)?->newInstance();
+        $generator = $configs?->getAliasGenerator();
+
+        $properties = [];
+        $required = [];
+        foreach ($class->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+            if ($property->isStatic()) {
+                continue;
+            }
+
+            // Responses never serialize these (ResponseMiddleware), so they
+            // are left out of the documented schema altogether
+            if (
+                $property->getAttributes(NoSerialize::class) !== []
+                || $property->getAttributes(Sensitive::class) !== []
+            ) {
+                continue;
+            }
+
+            $name = $this->fieldName($property, $generator);
+            $properties[$name] = $this->forType($property->getType(), $property->getAttributes());
+
+            $type = $property->getType();
+            if (! $property->hasDefaultValue() && ! ($type?->allowsNull() ?? true)) {
+                $required[] = $name;
+            }
+        }
+
+        $schema = [
+            'type' => 'object',
+            'properties' => $properties,
+        ];
+        if ($required !== []) {
+            $schema['required'] = $required;
+        }
+
+        if ($configs?->getExtra() === 'forbid') {
+            $schema['additionalProperties'] = false;
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Retrieves the schema of a reflected type-hint
+     */
+    private function typeSchema(?ReflectionType $type): array
+    {
+        if ($type === null) {
+            return [];
+        }
+
+        if ($type instanceof ReflectionUnionType) {
+            $arms = [];
+            $nullable = false;
+            foreach ($type->getTypes() as $arm) {
+                if ($arm instanceof ReflectionNamedType && $arm->getName() === 'null') {
+                    $nullable = true;
+
+                    continue;
+                }
+
+                $arms[] = $this->typeSchema($arm);
+            }
+
+            $schema = count($arms) === 1 ? $arms[0] : ['oneOf' => $arms];
+
+            return $this->withNullable($schema, $nullable);
+        }
+
+        if ($type instanceof ReflectionIntersectionType) {
+            return ['allOf' => array_map($this->typeSchema(...), $type->getTypes())];
+        }
+
+        /** @var ReflectionNamedType $type */
+        $schema = $this->namedTypeSchema($type);
+
+        return $this->withNullable($schema, $type->allowsNull());
+    }
+
+    /**
+     * Retrieves the schema of a single named type
+     */
+    private function namedTypeSchema(ReflectionNamedType $type): array
+    {
+        $name = $type->getName();
+        if ($type->isBuiltin()) {
+            return match ($name) {
+                'int' => ['type' => 'integer'],
+                'float' => ['type' => 'number'],
+                'string' => ['type' => 'string'],
+                'bool', 'true', 'false' => ['type' => 'boolean'],
+                'array', 'iterable' => ['type' => 'array'],
+                'object' => ['type' => 'object'],
+                default => [],
+            };
+        }
+
+        if (is_subclass_of($name, BaseModel::class)) {
+            return $this->forModel($name);
+        }
+
+        if (enum_exists($name)) {
+            return $this->enumSchema($name);
+        }
+
+        if (is_subclass_of($name, DateTimeInterface::class)) {
+            return ['type' => 'string', 'format' => 'date-time'];
+        }
+
+        return [];
+    }
+
+    /**
+     * Retrieves the schema of an enum: its backing values, or the case names
+     * for pure enums, which is what strictify serializes them to
+     *
+     * @param  class-string<UnitEnum>  $class
+     */
+    private function enumSchema(string $class): array
+    {
+        $enum = new ReflectionEnum($class);
+        if ($enum->isSubclassOf(BackedEnum::class)) {
+            $backingType = $enum->getBackingType()?->getName();
+
+            return [
+                'type' => $backingType === 'int' ? 'integer' : 'string',
+                'enum' => array_map(
+                    static fn (BackedEnum $case): int|string => $case->value,
+                    $class::cases(),
+                ),
+            ];
+        }
+
+        return [
+            'type' => 'string',
+            'enum' => array_map(
+                static fn (UnitEnum $case): string => $case->name,
+                $class::cases(),
+            ),
+        ];
+    }
+
+    /**
+     * Retrieves the schema of a Sequence field attribute
+     */
+    private function sequenceSchema(Sequence $sequence): array
+    {
+        $schema = [
+            'type' => 'array',
+            'items' => $this->specSchema($sequence->of),
+        ];
+        if ($sequence->uniqueValues) {
+            $schema['uniqueItems'] = true;
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Retrieves the schema of a Dict field attribute. JSON object keys are
+     * always strings, so the key type is not represented.
+     */
+    private function dictSchema(Dict $dict): array
+    {
+        return [
+            'type' => 'object',
+            'additionalProperties' => $this->specSchema($dict->of),
+        ];
+    }
+
+    /**
+     * Retrieves the schema of a Sequence/Dict/Union arm declaration
+     */
+    private function specSchema(mixed $spec): array
+    {
+        return match (true) {
+            $spec instanceof Type => $this->typeEnumSchema($spec),
+            $spec instanceof Sequence => $this->sequenceSchema($spec),
+            $spec instanceof Dict => $this->dictSchema($spec),
+            $spec instanceof Union => ['oneOf' => array_map($this->specSchema(...), $spec->of)],
+            $spec instanceof Intersection => ['allOf' => array_map($this->specSchema(...), $spec->of)],
+            is_int($spec) => ($enum = Type::tryFrom($spec)) ? $this->typeEnumSchema($enum) : [],
+            is_string($spec) && is_subclass_of($spec, BaseModel::class) => $this->forModel($spec),
+            is_string($spec) && enum_exists($spec) => $this->enumSchema($spec),
+            default => [],
+        };
+    }
+
+    /**
+     * Retrieves the schema of a strictify Type enum case
+     */
+    private function typeEnumSchema(Type $type): array
+    {
+        return match ($type) {
+            Type::int => ['type' => 'integer'],
+            Type::float => ['type' => 'number'],
+            Type::string => ['type' => 'string'],
+            Type::bool => ['type' => 'boolean'],
+            Type::sequence => ['type' => 'array'],
+            Type::dict, Type::object => ['type' => 'object'],
+            // shortcut: a null arm has no OpenAPI 3.0 equivalent, when to upgrade: OpenAPI 3.1 type arrays
+            Type::null => ['nullable' => true],
+        };
+    }
+
+    /**
+     * Adds nullability to a schema. OpenAPI 3.0 ignores siblings of $ref, so a
+     * nullable reference is wrapped in allOf.
+     */
+    private function withNullable(array $schema, bool $nullable): array
+    {
+        if (! $nullable) {
+            return $schema;
+        }
+
+        if (array_key_exists('$ref', $schema)) {
+            return ['allOf' => [$schema], 'nullable' => true];
+        }
+
+        return $schema + ['nullable' => true];
+    }
+
+    /**
+     * Resolves the payload name of a property or parameter: the Alias
+     * attribute wins, then the alias generator, then the declared name
+     */
+    public function fieldName(ReflectionProperty|ReflectionParameter $reflection, ?string $generator): string
+    {
+        $alias = $reflection->getAttributes(Alias::class)[0] ?? null;
+        if ($alias !== null) {
+            $arguments = $alias->getArguments();
+
+            return $arguments[0] ?? $arguments['name'];
+        }
+
+        return match ($generator) {
+            'snake' => strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $reflection->getName())),
+            'kebab' => str_replace('_', '-', $this->fieldName($reflection, 'snake')),
+            'pascal' => str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $reflection->getName()))),
+            'camel' => lcfirst($this->fieldName($reflection, 'pascal')),
+            default => $reflection->getName(),
+        };
+    }
+
+    /**
+     * Strips the delimiters and modifiers of a PHP regex, which OpenAPI
+     * patterns do not carry
+     */
+    private function pattern(string $regex): string
+    {
+        if (preg_match('/^([^a-zA-Z0-9\s])((?:\\\\.|(?!\1).)*)\1[a-zA-Z]*$/s', $regex, $matches)) {
+            return $matches[2];
+        }
+
+        return $regex;
+    }
+}

@@ -15,12 +15,14 @@ namespace Attributes\Wp\FastEndpoints;
 use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointContract;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
+use Attributes\Wp\FastEndpoints\OpenApi\SpecGenerator;
 
 use function add_action;
 use function apply_filters;
 use function array_merge;
 use function do_action;
 use function esc_html__;
+use function get_bloginfo;
 use function has_action;
 use function is_string;
 use function trim;
@@ -387,6 +389,31 @@ class Router implements RouterContract
         $this->endpoints[] = $endpoint;
 
         return $endpoint;
+    }
+
+    /**
+     * Registers an endpoint that serves the OpenAPI specification of this
+     * router and its sub-routers. The specification is derived from the
+     * endpoint declarations: handler signatures describe the input, the models
+     * given to Endpoint::returns() describe the output, and the #[OpenApi]
+     * attribute documents the rest.
+     *
+     * @param  string  $route  Route of the specification endpoint, relative to the router base.
+     * @param  string|null  $title  Title of the specification. Defaults to the site name.
+     * @param  string|null  $version  Version of the specification. Default value: '1.0.0'.
+     */
+    public function openapi(
+        string $route = 'openapi.json',
+        ?string $title = null,
+        ?string $version = null,
+    ): EndpointContract {
+        $specEndpoint = null;
+        $specEndpoint = $this->get($route, function () use (&$specEndpoint, $title, $version): array {
+            return (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
+                ->generate($this, $specEndpoint);
+        });
+
+        return $specEndpoint;
     }
 
     /**
