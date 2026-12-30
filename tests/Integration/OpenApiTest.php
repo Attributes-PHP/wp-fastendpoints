@@ -51,10 +51,14 @@ afterEach(function () {
 test('Spec meta and info', function () {
     expect($this->spec)
         ->toBeArray()
-        ->and($this->spec['openapi'])->toBe('3.0.3')
-        ->and($this->spec['info'])->toBe(['title' => 'Test API', 'version' => '1.2.3'])
-        ->and($this->spec['paths'])->toBeArray()
-        ->and($this->spec['components']['schemas'])->toBeArray();
+        ->and($this->spec['openapi'])
+        ->toBe('3.0.3')
+        ->and($this->spec['info'])
+        ->toBe(['title' => 'Test API', 'version' => '1.2.3'])
+        ->and($this->spec['paths'])
+        ->toBeArray()
+        ->and($this->spec['components']['schemas'])
+        ->toBeArray();
 })->group('openapi');
 
 test('Spec endpoint excludes itself', function () {
@@ -261,23 +265,34 @@ test('Constraints on handler parameters', function () {
 test('OpenApi attribute documents summary, description, tags and deprecated', function () {
     $operation = $this->spec['paths']['/openapi/v1/documented']['get'];
 
-    expect($operation['summary'])->toBe('A documented endpoint')
-        ->and($operation['description'])->toBe('Longer description of the endpoint')
-        ->and($operation['tags'])->toBe(['docs'])
-        ->and($operation['deprecated'])->toBeTrue();
+    expect($operation['summary'])
+        ->toBe('A documented endpoint')
+        ->and($operation['description'])
+        ->toBe('Longer description of the endpoint')
+        ->and($operation['tags'])
+        ->toBe(['docs'])
+        ->and($operation['deprecated'])
+        ->toBeTrue();
 })->group('openapi');
 
 test('Route regex patterns become path templates', function () {
-    expect($this->spec['paths'])->toHaveKey('/openapi/v1/posts/{postId}/comments/{commentId}')
+    expect($this->spec['paths'])
+        ->toHaveKey('/openapi/v1/posts/{postId}/comments/{commentId}')
         ->and($this->spec['paths']['/openapi/v1/posts/{postId}/comments/{commentId}']['get']['parameters'])
         ->toBe([
             ['name' => 'postId', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-            ['name' => 'commentId', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'pattern' => '\w+']],
+            [
+                'name' => 'commentId',
+                'in' => 'path',
+                'required' => true,
+                'schema' => ['type' => 'string', 'pattern' => '\w+'],
+            ],
         ]);
 })->group('openapi');
 
 test('Sub-router endpoints are included in the specification', function () {
-    expect($this->spec['paths'])->toHaveKey('/openapi/v1/sub/ping')
+    expect($this->spec['paths'])
+        ->toHaveKey('/openapi/v1/sub/ping')
         ->and($this->spec['paths']['/openapi/v1/sub/ping']['get']['parameters'])
         ->toBe([
             ['name' => 'message', 'in' => 'query', 'schema' => ['type' => 'string']],
@@ -287,11 +302,16 @@ test('Sub-router endpoints are included in the specification', function () {
 test('Model schema: scalar type-hints', function () {
     $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
 
-    expect($schema['properties']['anInt'])->toBe(['type' => 'integer'])
-        ->and($schema['properties']['aFloat'])->toBe(['type' => 'number'])
-        ->and($schema['properties']['aString'])->toBe(['type' => 'string'])
-        ->and($schema['properties']['aBool'])->toBe(['type' => 'boolean'])
-        ->and($schema['properties']['anArray'])->toBe(['type' => 'array']);
+    expect($schema['properties']['anInt'])
+        ->toBe(['type' => 'integer'])
+        ->and($schema['properties']['aFloat'])
+        ->toBe(['type' => 'number'])
+        ->and($schema['properties']['aString'])
+        ->toBe(['type' => 'string'])
+        ->and($schema['properties']['aBool'])
+        ->toBe(['type' => 'boolean'])
+        ->and($schema['properties']['anArray'])
+        ->toBe(['type' => 'array']);
 })->group('openapi');
 
 test('Model schema: union and nullable type-hints', function () {
@@ -342,7 +362,9 @@ test('Model schema: Union and Intersection field attributes', function () {
     expect($schema['properties']['aUnionAttribute'])
         ->toBe(['oneOf' => [['type' => 'integer'], ['type' => 'string']]])
         ->and($schema['properties']['anIntersectionAttribute'])
-        ->toBe(['allOf' => [['$ref' => '#/components/schemas/Category'], ['$ref' => '#/components/schemas/TaggedPost']]]);
+        ->toBe([
+            'allOf' => [['$ref' => '#/components/schemas/Category'], ['$ref' => '#/components/schemas/TaggedPost']],
+        ]);
 })->group('openapi');
 
 test('Model schema: constraint field attributes', function () {
@@ -369,10 +391,12 @@ test('Model schema: constraint field attributes', function () {
 test('Model schema: Alias, Sensitive and NoSerialize field attributes', function () {
     $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
 
-    expect($schema['properties'])->toHaveKey('aliased_name')
-        ->and($schema['properties'])->not->toHaveKey('anAliased')
-        ->and($schema['properties'])->not->toHaveKey('aSensitive')
-        ->and($schema['properties'])->not->toHaveKey('aNoSerialize');
+    expect($schema['properties'])
+        ->toHaveKey('aliased_name')
+        ->and($schema['properties'])
+        ->not->toHaveKey('anAliased')->and($schema['properties'])
+        ->not->toHaveKey('aSensitive')->and($schema['properties'])
+        ->not->toHaveKey('aNoSerialize');
 })->group('openapi');
 
 test('Model schema: nullable model reference wraps in allOf', function () {

@@ -90,19 +90,25 @@ $router->get('datetime', function (
 });
 
 // Model type-hint becomes the request body
-$router->post('model-body', function (Post $post): array {
-    return [];
-})->returns(Post::class);
+$router
+    ->post('model-body', function (Post $post): array {
+        return [];
+    })
+    ->returns(Post::class);
 
 // Model with every field attribute as request body and response
-$router->post('type-hints-payload', function (TypeHintsPayload $payload): array {
-    return [];
-})->returns(TypeHintsPayload::class);
+$router
+    ->post('type-hints-payload', function (TypeHintsPayload $payload): array {
+        return [];
+    })
+    ->returns(TypeHintsPayload::class);
 
 // Model with extra=forbid config
-$router->post('strict-payload', function (StrictPayload $payload): array {
-    return [];
-})->returns(StrictPayload::class);
+$router
+    ->post('strict-payload', function (StrictPayload $payload): array {
+        return [];
+    })
+    ->returns(StrictPayload::class);
 
 // Option attributes map to their OpenAPI locations
 $router->get('options/(?P<ID>[\d]+)', function (
