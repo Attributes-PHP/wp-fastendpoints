@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Holds an example of FastEndpoints router with injectors
+ * Holds an example of FastEndpoints router with dependencies
  *
  * @since 1.0.0
  *
@@ -10,24 +10,24 @@
 
 declare(strict_types=1);
 
-use Attributes\Validation\Validatable;
-use Attributes\Wp\FastEndpoints\Options\Inject;
+use Attributes\Strictify\CallConfigs;
+use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 
+use function Attributes\Strictify\validate;
+
 $router = new Router('injectors', 'v1');
 
-$router->inject('post', function (int|Post $post, #[Inject] Validatable $validator) {
+$router->inject('post', function (int|Post $post) {
     if ($post instanceof Post) {
         return $post;
     }
 
-    $post = get_post($post, 'ARRAY_A');
-
-    return $validator->validate($post, Post::class);
+    return validate(get_post($post, 'ARRAY_A'), new Post);
 });
 
-$router->get('retrieve', function (#[Inject] Post $post) {
+$router->get('retrieve', function (#[Depends] Post $post) {
     return $post;
 })
     ->returns(Post::class);
@@ -41,7 +41,15 @@ if (! defined('INJECTORS')) {
     }
 }
 
-$router->get('hello-world', function (#[Inject('hello_world')] string $helloWorld, #[Inject] string $hello_world) {
+$router->inject('hello_world', 'hello_world');
+
+$router->get('hello-world', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Depends]
+    string $helloWorld,
+    #[Depends]
+    string $hello_world,
+) {
     return $helloWorld.$hello_world;
 });
 

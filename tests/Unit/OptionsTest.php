@@ -10,159 +10,156 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
+use Attributes\Strictify\Exceptions\NotFoundException;
 use Attributes\Wp\FastEndpoints\Options\Any;
+use Attributes\Wp\FastEndpoints\Options\BaseOption;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
 use Attributes\Wp\FastEndpoints\Options\File;
-use Attributes\Wp\FastEndpoints\Options\From;
 use Attributes\Wp\FastEndpoints\Options\Header;
-use Attributes\Wp\FastEndpoints\Options\Inject;
 use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Options\Url;
 use Mockery;
 use WP_REST_Request;
 
-// Query
+// Options
 
 mutates(
     Any::class,
+    BaseOption::class,
     Body::class,
     Cookie::class,
     File::class,
-    From::class,
     Header::class,
-    Inject::class,
     Json::class,
     Query::class,
     Url::class,
 );
 
-test('Fetch query params', function () {
-    $from = new Query;
+test('Resolves the query parameter of the field name', function () {
+    $option = new Query;
+    $option->setFieldName('post_id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_query_params')
-        ->once()
-        ->andReturn(['post_id' => 10]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    $request->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-// Url
-
-test('Fetch url params', function () {
-    $from = new Url;
+test('Resolves the url parameter of the field name', function () {
+    $option = new Url;
+    $option->setFieldName('post_id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_url_params')
-        ->once()
-        ->andReturn(['post_id' => 10]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    $request->allows('get_url_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-// Json
-
-test('Fetch json params', function () {
-    $from = new Json;
+test('Resolves the whole json payload when no name is given', function () {
+    $option = new Json;
+    $option->setFieldName('post_id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_json_params')
-        ->once()
-        ->andReturn(['post_id' => 10]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    $request->allows('get_json_params')->andReturn(['post_id' => 10, 'title' => 'Hello']);
+
+    expect($option->resolve($request))->toBe(['post_id' => 10, 'title' => 'Hello']);
 })->group('options');
 
-// Body
-
-test('Fetch body params', function () {
-    $from = new Body;
+test('Resolves the json entry the name declares', function () {
+    $option = new Json('post_id');
+    $option->setFieldName('id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_body_params')
-        ->once()
-        ->andReturn(['post_id' => 10]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    $request->allows('get_json_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-// Header
-
-test('Fetch header params', function () {
-    $from = new Header;
+test('Resolves the whole body payload when no name is given', function () {
+    $option = new Body;
+    $option->setFieldName('post_id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_headers')
-        ->once()
-        ->andReturn(['post_id' => true]);
-    $request
-        ->shouldReceive('get_header')
-        ->once()
-        ->with('post_id')
-        ->andReturn(10);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    $request->allows('get_body_params')->andReturn(['post_id' => 10, 'title' => 'Hello']);
+
+    expect($option->resolve($request))->toBe(['post_id' => 10, 'title' => 'Hello']);
 })->group('options');
 
-// Cookie
-
-test('Fetch cookie params', function () {
-    $from = new Cookie;
-
+test('Resolves the body entry the name declares', function () {
+    $option = new Body('post_id');
+    $option->setFieldName('id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray($_COOKIE);
+    $request->allows('get_body_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-// File
-
-test('Fetch file params', function () {
-    $from = new File;
+test('Resolves the header of the field name', function () {
+    $option = new Header;
+    $option->setFieldName('post_id');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_file_params')
-        ->once()
-        ->andReturn(['my-file' => ['full_path' => ['hello-world.txt']]]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['my-file' => ['full_path' => ['hello-world.txt']]]);
+    $request->allows('get_header')->with('post_id')->andReturn('10');
+
+    expect($option->resolve($request))->toBe('10');
 })->group('options');
 
-// Any
+test('Resolves the cookie of the field name', function () {
+    $_COOKIE['post_id'] = '10';
+    $option = new Cookie;
+    $option->setFieldName('post_id');
 
-test('Fetch any params', function () {
-    $from = new Any;
-    $request = Mockery::mock(WP_REST_Request::class);
-    $request
-        ->shouldReceive('get_params')
-        ->once()
-        ->andReturn(['post_id' => 10]);
-    $params = $from->getParams($request);
-    expect($params)
-        ->toBeArray()
-        ->toMatchArray(['post_id' => 10]);
+    expect($option->resolve(Mockery::mock(WP_REST_Request::class)))->toBe('10');
 })->group('options');
 
-// Inject
+test('Resolves the file of the field name', function () {
+    $option = new File;
+    $option->setFieldName('my_file');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_file_params')->andReturn(['my_file' => ['full_path' => 'hello-world.txt']]);
 
-test('Inject option', function (?string $name) {
-    $inject = new Inject($name);
-    expect($inject->getName())->toBe($name);
-})
-    ->with([null, 'my-name'])
-    ->group('options');
+    expect($option->resolve($request))->toBe(['full_path' => 'hello-world.txt']);
+})->group('options');
+
+test('Resolves the parameter from any source', function () {
+    $option = new Any;
+    $option->setFieldName('post_id');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
+})->group('options');
+
+// Name
+
+test('Resolves the header the name declares', function () {
+    $option = new Header('x-token');
+    $option->setFieldName('token');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_header')->with('x-token')->andReturn('secret');
+
+    expect($option->resolve($request))->toBe('secret');
+})->group('options');
+
+test('Resolves the query entry the name declares', function () {
+    $option = new Query('post_id');
+    $option->setFieldName('postId');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect($option->resolve($request))->toBe(10);
+})->group('options');
+
+test('Throws when the source holds nothing for the field', function () {
+    $option = new Query;
+    $option->setFieldName('missing');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_query_params')->andReturn(['post_id' => 10]);
+
+    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
+})->group('options');
+
+test('Throws when the header is not set', function () {
+    $option = new Header;
+    $option->setFieldName('missing');
+    $request = Mockery::mock(WP_REST_Request::class);
+    $request->allows('get_header')->with('missing')->andReturn('');
+
+    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
+})->group('options');

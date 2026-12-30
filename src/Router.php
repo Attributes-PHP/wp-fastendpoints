@@ -12,6 +12,7 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
+use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointContract;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
 
@@ -83,11 +84,11 @@ class Router implements RouterContract
     protected string|array|null $plugins = null;
 
     /**
-     * Injectable dependencies that could be used in the associated endpoints
+     * Dependency definitions that could be used in the associated endpoints
      *
      * @var array<string,callable>
      */
-    protected array $injectables = [];
+    protected array $definitions = [];
 
     /**
      * Set of functions used inside each endpoint permissionCallback.
@@ -232,7 +233,7 @@ class Router implements RouterContract
                 $router->depends($this->plugins);
             }
 
-            foreach ($this->injectables as $name => $callable) {
+            foreach ($this->definitions as $name => $callable) {
                 $router->inject($name, $callable);
             }
 
@@ -250,23 +251,23 @@ class Router implements RouterContract
     }
 
     /**
-     * Adds a dependency which can then be injected in endpoints, middlewares or permission handlers.
+     * Adds a dependency which can then be consumed in endpoints, middlewares or permission handlers.
      *
      * This should be useful to share common dependencies across multiple handlers e.g. database connection.
-     * The dependency will be instantiated once, only!
-     *
+     * Handlers declare the dependency with a #[Depends] parameter, which makes strictify call this factory and
+     * inject the result. Add #[Depends(useCache: true)] to build it once per request.
      *
      * @param  string  $name  The dependency name.
-     * @param  callable  $handler  The handler which resolves the dependency.
+     * @param  callable  $handler  The factory which resolves the dependency.
      * @param  bool  $override  If set, overrides any existent dependency. Default value: false.
      */
     public function inject(string $name, callable $handler, bool $override = false): self
     {
-        if (isset($this->injectables[$name]) && ! $override) {
+        if (isset($this->definitions[$name]) && ! $override) {
             return $this;
         }
 
-        $this->injectables[$name] = $handler;
+        $this->definitions[$name] = $handler;
 
         return $this;
     }
@@ -278,6 +279,11 @@ class Router implements RouterContract
      */
     public function registerEndpoints(): void
     {
+        // A dependency registered through inject() is built once per request,
+        // which spans the permission and the endpoint callbacks
+        Depends::cacheScope(per: 'request');
+        Depends::cacheClear();
+
         $namespace = $this->getNamespace();
         $restBase = $this->getRestBase();
         foreach ($this->endpoints as $e) {
@@ -291,7 +297,7 @@ class Router implements RouterContract
             }
 
             $e->register($namespace, $restBase);
-            $e->getInvoker()->setInjectables($this->injectables);
+            $e->setDefinitions($this->definitions);
         }
         $this->registered = true;
     }

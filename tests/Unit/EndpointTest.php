@@ -13,12 +13,11 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
-use Attributes\Wp\FastEndpoints\DI\Invoker;
-use Attributes\Wp\FastEndpoints\DI\StaticParameterResolver;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
+use Attributes\Wp\FastEndpoints\Tests\Models\MalformedPost;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
 use Brain\Monkey\Filters;
@@ -379,7 +378,6 @@ test('Running permission handlers in permission callback', function ($returnValu
     $mockedEndpoint = Mockery::mock(Endpoint::class)
         ->shouldAllowMockingProtectedMethods()
         ->makePartial();
-    Helpers::setNonPublicClassProperty($mockedEndpoint, 'invoker', new Invoker);
     Helpers::setNonPublicClassProperty($mockedEndpoint, 'permissionHandlers', ['test-permission-handler']);
     $mockedEndpoint
         ->shouldReceive('runHandlers')
@@ -466,16 +464,8 @@ test('Handling request with an invalid request payload', function () {
         return $missingField + $postId;
     });
     $req = Mockery::mock(WP_REST_Request::class);
-    $req
-        ->expects()
-        ->get_url_params()
-        ->times(2)
-        ->andReturn(['postId' => 10]);
-    $req
-        ->expects()
-        ->get_query_params()
-        ->once()
-        ->andReturn(['another' => 2]);
+    $req->expects()->get_url_params()->once()->andReturn(['postId' => 10]);
+    $req->expects()->get_query_params()->once()->andReturn(['another' => 2]);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
@@ -484,32 +474,36 @@ test('Handling request with an invalid request payload', function () {
         ->toHaveProperty('data', [
             'status' => 422,
             'errors' => [
-                [
-                    'field' => 'missingField',
-                    'reason' => 'Missing required argument \'missingField\'',
-                ],
+                'missingField' => ['Field is required'],
             ],
         ]);
 })->group('endpoint', 'callback');
 
-test('Handling request and invoker is unable to resolve dependencies', function () {
+test('Handling request and the handler throws an exception', function () {
     Filters\expectApplied('fastendpoints_request_error')->once();
 
-    $endpoint = new Endpoint('GET', '/my-endpoint', function (int $missingField) {
-        return $missingField;
+    $endpoint = new Endpoint('GET', '/my-endpoint', function () {
+        throw new Exception('Something went wrong');
     });
+
+    expect($endpoint->callback(Mockery::mock(WP_REST_Request::class)))
+        ->toBeInstanceOf(WpError::class)
+        ->toHaveProperty('code', 500)
+        ->toHaveProperty('message', 'Something went wrong')
+        ->toHaveProperty('data', ['status' => 500]);
+})->group('endpoint', 'callback');
+
+test('Handling request with a malformed model', function () {
+    Filters\expectApplied('fastendpoints_request_error')->once();
+
     $req = Mockery::mock(WP_REST_Request::class);
-    $invoker = new Invoker(parameterResolver: new StaticParameterResolver);
-    Helpers::setNonPublicClassProperty($endpoint, 'invoker', $invoker);
+    $req->allows('is_json_content_type')->andReturn(false);
+    $req->allows('get_body_params')->andReturn([]);
+    $endpoint = new Endpoint('GET', '/my-endpoint', fn (MalformedPost $post) => $post->postTitle);
 
     expect($endpoint->callback($req))
         ->toBeInstanceOf(WpError::class)
-        ->toHaveProperty('code', 500)
-        ->toHaveProperty(
-            'message',
-            'Unable to invoke the callable because no value was given for parameter 1 ($missingField)',
-        )
-        ->toHaveProperty('data', ['status' => 500]);
+        ->toHaveProperty('code', 500);
 })->group('endpoint', 'callback');
 
 // getRoute

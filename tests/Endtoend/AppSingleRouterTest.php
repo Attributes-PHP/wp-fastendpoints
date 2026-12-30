@@ -37,11 +37,9 @@ test('Retrieving a post by id', function () {
         ->and($data)
         ->toBeArray()
         ->toBe([
-            'ID' => $postId,
             'post_author' => $userId,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })->group('single');
 

@@ -10,8 +10,7 @@
 
 declare(strict_types=1);
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Wp\FastEndpoints\Options\Any;
 use Attributes\Wp\FastEndpoints\Options\Body;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
@@ -33,12 +32,17 @@ $router->endpoint('GET,POST', 'default/(?P<urlParam>[\d]+)', function (
     return [
         'urlParam' => $urlParam,
         'queryParam' => $queryParam,
-        'post' => $post->serialize(),
+        'post' => $post->toDict(useAlias: true),
     ];
 });
 
-$router->get('query', #[AliasGenerator('snake')]
-function (#[Query] int $postId, #[Query] array $allPosts = []): array {
+$router->get('query', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Query]
+    int $postId,
+    #[Query]
+    string $allPosts = '',
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
@@ -49,25 +53,38 @@ $router->get('url/(?P<post_id>[\d]+)', function (#[Url] int $post_id): int {
     return $post_id;
 });
 
-$router->get('json', function (#[Json, Alias('post_id')] int $id): int {
+$router->get('json', function (#[Json('post_id')] int $id): int {
     return $id;
 });
 
-$router->endpoint('GET,POST', 'body', #[AliasGenerator('camel')]
-function (#[Body, Alias('post_id')] int $postId): int {
+$router->endpoint('GET,POST', 'body', function (#[Body('post_id')] int $postId): int {
     return $postId;
 });
 
-$router->get('header', #[AliasGenerator('snake')]
-function (#[Header] int $postId, #[Header] array $allPosts = []): array {
+$router->get('header', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Header]
+    int $postId,
+    #[Header]
+    string $allPosts = '',
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
     ];
 });
 
-$router->get('cookie', #[AliasGenerator('snake')]
-function (#[Cookie] int $postId, #[Cookie] array $allPosts = []): array {
+$router->get('header-name', function (#[Header('post-id')] int $postId): int {
+    return $postId;
+});
+
+$router->get('cookie', #[CallConfigs(aliasGenerator: 'snake')]
+function (
+    #[Cookie]
+    int $postId,
+    #[Cookie]
+    string $allPosts = '',
+): array {
     return [
         'post_id' => $postId,
         'all_posts' => $allPosts,
@@ -78,12 +95,13 @@ $router->post('file', function (#[File] array $my_file) {
     return $my_file;
 });
 
-$router->post('any', #[AliasGenerator('snake')]
+$router->post('any', #[CallConfigs(aliasGenerator: 'snake')]
 function (#[Any] int $postId): int {
     return $postId;
 });
 
-$router->post('any/(?P<postId>[\d]+)', function (#[Any] int $postId): int {
+$router->post('any/(?P<post_id>[\d]+)', #[CallConfigs(aliasGenerator: 'snake')]
+function (#[Any] int $postId): int {
     return $postId;
 });
 

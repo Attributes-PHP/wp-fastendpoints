@@ -68,11 +68,9 @@ test('Retrieving a post by id', function () {
         ->and($response->get_data())
         ->toBeArray()
         ->toBe([
-            'ID' => $postId,
             'post_author' => $userId,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })->group('single');
 
@@ -109,11 +107,9 @@ test('Updating a post', function () {
     expect($data)
         ->toBeArray()
         ->toBe([
-            'ID' => $postId,
             'post_author' => $userId,
             'post_title' => 'My title',
             'post_status' => 'publish',
-            'post_type' => 'post',
         ]);
 })->group('single');
 

@@ -26,9 +26,7 @@
 
 - PHP 8.3+
 - WordPress 6.x
-- [attributes-php/validation](https://packagist.org/packages/Attributes-PHP/validation)
-- [attributes-php/serialization](https://packagist.org/packages/Attributes-PHP/serialization)
-- [php-di/invoker](https://packagist.org/packages/php-di/invoker)
+- [attributes-php/strictify](https://packagist.org/packages/Attributes-PHP/strictify)
 
 We aim to support versions that haven't reached their end-of-life.
 

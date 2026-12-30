@@ -39,11 +39,11 @@ $router->get('/test', function () {
 ```
 
 1. Supports all features that a regular endpoint supports
-   e.g. [injectables](/advanced-user-guide/dependency-injection/injectables),
+   e.g. [dependencies](/advanced-user-guide/dependency-injection/injectables),
    [typed request data](/advanced-user-guide/dependency-injection/request-payload)
 2. Early response return is also supported. See [Responses page](/advanced-user-guide/responses)
 3. Middlewares supports all features that a regular endpoint supports
-   e.g. [injectables](/advanced-user-guide/dependency-injection/injectables),
+   e.g. [dependencies](/advanced-user-guide/dependency-injection/injectables),
    [typed request data](/advanced-user-guide/dependency-injection/request-payload)
 4. Early response return is also supported. See [Responses page](/advanced-user-guide/responses)
 

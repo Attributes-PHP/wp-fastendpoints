@@ -2,12 +2,14 @@
 
 namespace Attributes\Wp\FastEndpoints\Tests\Models;
 
-use Attributes\Options\Alias;
-use Attributes\Options\AliasGenerator;
-use Attributes\Options\Ignore;
-use Attributes\Serialization\SerializableTrait;
-use Attributes\Validation\Types\ArrayOf;
-use Respect\Validation\Rules;
+use Attributes\Strictify\BaseModel;
+use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Positive;
+use Attributes\Strictify\Fields\Dict;
+use Attributes\Strictify\Fields\NoSerialize;
+use Attributes\Strictify\Fields\Sequence;
+use Attributes\Strictify\ModelConfigs;
+use Attributes\Strictify\Type as StrictifyType;
 
 enum Status: string
 {
@@ -22,27 +24,60 @@ enum Type: string
     case POST = 'post';
 }
 
-#[AliasGenerator('snake')]
-class Post
+enum Toggle
 {
-    use SerializableTrait;
+    case Enabled;
+    case Disabled;
+}
 
-    #[Ignore(serialization: false), Alias('ID')]
-    #[Rules\Positive]
-    public int $id;
+#[ModelConfigs(aliasGenerator: 'snake', strict: false)]
+class Post extends BaseModel
+{
+    #[Alias('ID'), Positive, NoSerialize]
+    public ?int $id = null;
 
-    #[Rules\Positive]
+    #[Positive]
     public int $postAuthor;
 
     public string $postTitle;
 
     public Status $postStatus;
 
-    #[Ignore(serialization: false)]
-    public Type $postType;
+    #[NoSerialize]
+    public ?Type $postType = null;
 }
 
-class PostsArr extends ArrayOf
+/**
+ * Declares a constraint that cannot ever accept the property's type-hint, so
+ * strictify rejects the model instead of failing on every payload.
+ */
+class MalformedPost extends BaseModel
 {
-    private Post $type;
+    #[Positive]
+    public string $postTitle;
+}
+
+class Category extends BaseModel
+{
+    public string $name;
+}
+
+class Bulletin extends BaseModel
+{
+    public string $title;
+
+    #[Sequence(StrictifyType::int)]
+    public array $ids;
+
+    #[Dict(key: StrictifyType::string, of: StrictifyType::int)]
+    public array $scores;
+
+    public ?Category $category = null;
+}
+
+interface PostInterface {}
+
+class IntersectionPayload extends BaseModel implements PostInterface
+{
+    public string $name;
 }

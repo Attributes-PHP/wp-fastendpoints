@@ -10,15 +10,13 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
-use Attributes\Validation\Exceptions\ValidationException;
+use Attributes\Strictify\Exceptions\StrictifyThrowable;
+use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointInterface;
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
 use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Exception;
-use Invoker\Exception\InvocationException;
-use Invoker\Exception\NotCallableException;
-use Invoker\Exception\NotEnoughParametersException;
 use WP_Error;
 use WP_Http;
 use WP_REST_Request;
@@ -26,6 +24,7 @@ use WP_REST_Response;
 
 use function apply_filters;
 use function array_merge;
+use function Attributes\Strictify\call;
 use function current_user_can;
 use function esc_html__;
 use function is_string;
@@ -111,9 +110,11 @@ class Endpoint implements EndpointInterface
     protected array $onResponseHandlers = [];
 
     /**
-     * Dependency injection
+     * Dependency definitions, registered through Router::inject()
+     *
+     * @var array<string, callable>
      */
-    protected ?DI\Invoker $invoker = null;
+    protected array $definitions = [];
 
     /**
      * Creates a new instance of Endpoint
@@ -292,9 +293,7 @@ class Endpoint implements EndpointInterface
      *
      * @internal
      *
-     * @throws NotCallableException
-     * @throws NotEnoughParametersException
-     * @throws InvocationException
+     * @throws Exception
      */
     public function callback(WP_REST_Request $request): WP_REST_Response|WP_Error
     {
@@ -410,8 +409,6 @@ class Endpoint implements EndpointInterface
      * @param  bool  $isToReturnResult  If set always returns the result of the handlers.
      * @return mixed Returns the result of the last callable or if no handlers are set the
      *               last result passed as argument if any. If an error occurs a WP_Error instance is returned.
-     *
-     * @throws InvocationException
      */
     protected function runHandlers(
         array $allHandlers,
@@ -422,11 +419,16 @@ class Endpoint implements EndpointInterface
         $result = null;
         foreach ($allHandlers as $handler) {
             try {
-                $result = $this->getInvoker()->call($handler, $dependencies);
+                $result = call(
+                    $handler,
+                    [],
+                    new DI\LazyLoadParameters($dependencies, $this->definitions),
+                    strict: false,
+                );
             } catch (ValidationException $e) {
                 $result = new WpError(422, $e->getMessage(), ['errors' => $e->getErrors()]);
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
-            } catch (Exception $e) {
+            } catch (StrictifyThrowable|Exception $e) {
                 $result = new WpError(500, $e->getMessage());
                 $result = apply_filters('fastendpoints_request_error', $result, $e, $this);
             }
@@ -444,15 +446,15 @@ class Endpoint implements EndpointInterface
     }
 
     /**
+     * Registers the definitions the #[Depends] points of this endpoint read.
+     *
+     * @param  array<string, callable>  $definitions  Definitions to be added.
+     *
      * @internal
      */
-    public function getInvoker(): DI\Invoker
+    public function setDefinitions(array $definitions): void
     {
-        if ($this->invoker === null) {
-            $this->invoker = new DI\Invoker;
-        }
-
-        return $this->invoker;
+        $this->definitions = array_merge($this->definitions, $definitions);
     }
 
     /**

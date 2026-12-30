@@ -79,8 +79,6 @@ Likewise, middlewares implementing `onResponse` functions will be triggered in t
 
 ```php
 <?php
-use Attributes\Validation\Types\IntArr;
-
 class OnResponseMiddleware extends \Attributes\Wp\FastEndpoints\Contracts\Middleware
 {
     public function onResponse(/* Type what you need */){
@@ -88,7 +86,7 @@ class OnResponseMiddleware extends \Attributes\Wp\FastEndpoints\Contracts\Middle
     }
 }
 
-$router->post('/test', function () {return [1,2,3];})
-    ->returns(IntArr::class)              # Called first
+$router->post('/test', function (Post $post) {return $post;})
+    ->returns(Post::class)                # Called first
     ->middleware(OnResponseMiddleware()); # Called second
 ```
