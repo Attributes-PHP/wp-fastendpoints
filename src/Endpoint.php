@@ -213,7 +213,6 @@ class Endpoint implements EndpointInterface
     }
 
     /**
-     * /**
      * Adds a response schema to the endpoint. This JSON schema will later on filter the response before sending
      * it to the client. This can be great to:
      * 1) Discard unnecessary properties in the response to avoid the leakage of sensitive data and
@@ -313,6 +312,10 @@ class Endpoint implements EndpointInterface
         if (is_wp_error($result) || $result instanceof WP_REST_Response) {
             return $result;
         }
+        if ($result instanceof \UnitEnum) {
+            $result = $result instanceof \BackedEnum ? $result->value : $result->name;
+        }
+
         $dependencies['response']->set_data($result);
 
         // onResponse handlers.

@@ -312,6 +312,17 @@ test('Hydrates each model arm of a union until one accepts the payload', functio
         ]);
 })->group('di', 'body-plan');
 
+test('Uses native order when multiple model arms accept the payload', function () {
+    $endpoint = new Endpoint('POST', '/body', function (IntersectionPayload|Category $payload): string {
+        return $payload::class;
+    });
+    $request = bodyPlanRequest(['name' => 'News']);
+
+    expect($endpoint->callback($request))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', IntersectionPayload::class);
+})->group('di', 'body-plan');
+
 test('Uses the Union attribute order for model hydration', function () {
     $endpoint = new Endpoint('POST', '/body', function (
         #[Union(Category::class, IntersectionPayload::class)]

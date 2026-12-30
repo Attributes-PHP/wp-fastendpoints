@@ -146,20 +146,27 @@ test('Resolves the query entry the name declares', function () {
     expect($option->resolve($request))->toBe(10);
 })->group('options');
 
-test('Throws when the source holds nothing for the field', function () {
-    $option = new Query;
-    $option->setFieldName('missing');
+test('Throws when the source holds nothing for the field', function (string $optionClass) {
+    $option = new $optionClass('missing');
+    $option->setFieldName('field');
     $request = Mockery::mock(WP_REST_Request::class);
-    $request->allows('get_query_params')->andReturn(['post_id' => 10]);
+    $request->allows('get_params')->andReturn([]);
+    $request->allows('get_body_params')->andReturn([]);
+    $request->allows('get_file_params')->andReturn([]);
+    $request->allows('get_header')->andReturn('');
+    $request->allows('get_json_params')->andReturn([]);
+    $request->allows('get_query_params')->andReturn([]);
+    $request->allows('get_url_params')->andReturn([]);
 
-    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
-})->group('options');
+    $cookies = $_COOKIE;
+    $_COOKIE = [];
 
-test('Throws when the header is not set', function () {
-    $option = new Header;
-    $option->setFieldName('missing');
-    $request = Mockery::mock(WP_REST_Request::class);
-    $request->allows('get_header')->with('missing')->andReturn('');
-
-    expect(fn () => $option->resolve($request))->toThrow(NotFoundException::class);
-})->group('options');
+    try {
+        expect(fn () => $option->resolve($request))
+            ->toThrow(NotFoundException::class, 'No definition for "missing".');
+    } finally {
+        $_COOKIE = $cookies;
+    }
+})
+    ->with([Any::class, Body::class, Cookie::class, File::class, Header::class, Json::class, Query::class, Url::class])
+    ->group('options');

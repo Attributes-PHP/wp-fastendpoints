@@ -19,8 +19,7 @@ class Json extends BaseOption
     ) {}
 
     /**
-     * The whole JSON payload when no name is given, so a model or array
-     * type-hint hydrates from it. A single entry when a name is passed.
+     * The whole JSON payload when no name is given. A single entry when a name is passed.
      */
     public function resolve(WP_REST_Request $request): mixed
     {
