@@ -392,11 +392,12 @@ class Router implements RouterContract
     }
 
     /**
-     * Registers an endpoint that serves the OpenAPI specification of this
-     * router and its sub-routers. The specification is derived from the
-     * endpoint declarations: handler signatures describe the input, the models
-     * given to Endpoint::returns() describe the output, and the #[OpenApi]
-     * attribute documents the rest.
+     * Registers an endpoint that serves the complete OpenAPI specification of
+     * the site: every route registered in WordPress is discovered from the
+     * route registry, and the endpoints of this router and its sub-routers are
+     * enriched with the metadata derived from their declarations — handler
+     * signatures describe the input, the models given to Endpoint::returns()
+     * describe the output, and the #[OpenApi] attribute documents the rest.
      *
      * @param  string  $route  Route of the specification endpoint, relative to the router base.
      * @param  string|null  $title  Title of the specification. Defaults to the site name.
@@ -410,7 +411,7 @@ class Router implements RouterContract
         $specEndpoint = null;
         $specEndpoint = $this->get($route, function () use (&$specEndpoint, $title, $version): array {
             return (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
-                ->generate($this, $specEndpoint);
+                ->generateComplete($this, $specEndpoint);
         });
 
         return $specEndpoint;
