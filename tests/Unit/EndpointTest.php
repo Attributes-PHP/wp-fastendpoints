@@ -15,6 +15,7 @@ namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;
 use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
 use Attributes\Wp\FastEndpoints\Endpoint;
 use Attributes\Wp\FastEndpoints\Helpers\WpError;
+use Attributes\Wp\FastEndpoints\Middlewares\ResponseMiddleware;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\MalformedPost;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
@@ -69,7 +70,8 @@ test('Registering an endpoint', function (bool $withResponseSchema, $permissionC
         'my-custom-arg' => true,
     ];
     if ($withResponseSchema) {
-        $endpoint->returns(new Post);
+        $mockedResponseSchema = Mockery::mock(ResponseMiddleware::class);
+        $endpoint->returns($mockedResponseSchema);
     }
     if (! is_null($permissionCallback)) {
         $endpoint->permission($permissionCallback);

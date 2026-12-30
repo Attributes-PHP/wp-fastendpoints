@@ -15,12 +15,12 @@ $router->get('/posts/(?P<ID>[\d]+)', function (int $ID) {
 1. A 500 HTTP error will be raised if unable to find a post because the data structure retrieved by the `*get_post*`
    function will not match the expected response structure e.g. *Post::class*.
 
-`returns()` accepts only a `Attributes\Strictify\BaseModel` instance or the class name of a `BaseModel` subclass.
-WP-FastEndpoints validates the response against it and then serializes it back with `$post->toDict(useAlias: true)`, so
-the response only holds the model's fields, under the names the request payload uses, and a field the handler left unset
-is sent as `null`. A model returned directly is also serialized when `returns()` is registered; without response
-middleware, the model object remains as returned. Direct enum responses are normalized to their backing value or case
-name.
+The schema can be a `Attributes\Strictify\BaseModel` instance or class name, or another object. For a `BaseModel` schema,
+WP-FastEndpoints validates the response and serializes it with `$post->toDict(useAlias: true)`, so the response only
+holds the model's fields under the names the request payload uses. Other schema types retain the previous pass-through
+behavior rather than providing model validation. A model returned directly is also serialized when `returns()` is
+registered; without response middleware, the model object remains as returned. Direct enum responses are normalized to
+their backing value or case name.
 
 ## Early return
 

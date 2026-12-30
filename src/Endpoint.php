@@ -10,7 +10,6 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints;
 
-use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Exceptions\StrictifyThrowable;
 use Attributes\Strictify\Exceptions\ValidationException;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointInterface;
@@ -219,16 +218,12 @@ class Endpoint implements EndpointInterface
      * 1) Discard unnecessary properties in the response to avoid the leakage of sensitive data and
      * 2) Making sure that the required data is retrieved.
      *
-     * @param  string|object  $schema  The BaseModel class name or instance.
+     * @param  string|object  $schema  Class name or instance.
      *
      * @throws Exception
      */
     public function returns(string|object $schema): self
     {
-        if (is_object($schema) && ! $schema instanceof BaseModel) {
-            throw new \TypeError('The response schema must be a BaseModel class name or instance.');
-        }
-
         $responseSchema = new ResponseMiddleware($schema);
         $this->onResponseHandlers[] = $responseSchema->onResponse(...);
 

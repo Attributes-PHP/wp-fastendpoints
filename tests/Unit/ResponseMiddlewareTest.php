@@ -172,17 +172,14 @@ test('Serializes a model instance returned by the handler', function () {
         ]);
 })->group('response', 'middleware');
 
-test('Rejects a response schema class that is not a BaseModel', function () {
+test('Leaves data untouched when the schema is not a model', function () {
     $endpoint = new Endpoint('GET', '/returns/plain', fn () => ['custom' => 'data']);
+    $endpoint->returns(new stdClass);
 
-    expect(fn () => $endpoint->returns(stdClass::class))
-        ->toThrow(\InvalidArgumentException::class, 'The response schema must be a BaseModel class name or instance.');
-})->group('response', 'middleware');
-
-test('Rejects a response schema object that is not a BaseModel', function () {
-    $endpoint = new Endpoint('GET', '/returns/plain', fn () => ['custom' => 'data']);
-
-    expect(fn () => $endpoint->returns(new stdClass))->toThrow(\TypeError::class);
+    $req = Mockery::mock(WP_REST_Request::class);
+    expect($endpoint->callback($req))
+        ->toBeInstanceOf(WP_REST_Response::class)
+        ->toHaveProperty('data', ['custom' => 'data']);
 })->group('response', 'middleware');
 
 test('Ignores response validation via early return', function (mixed $earlyResponse) {
