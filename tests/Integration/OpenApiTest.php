@@ -89,7 +89,7 @@ test('Union type-hints become oneOf', function () {
                 'name' => 'intOrString',
                 'in' => 'query',
                 'required' => true,
-                'schema' => ['oneOf' => [['type' => 'integer'], ['type' => 'string']]],
+                'schema' => ['oneOf' => [['type' => 'string'], ['type' => 'integer']]],
             ],
         ]);
 })->group('openapi');
@@ -320,7 +320,7 @@ test('Model schema: union and nullable type-hints', function () {
     expect($schema['properties']['aUnion'])
         ->toBe(['oneOf' => [['type' => 'integer'], ['type' => 'number']]])
         ->and($schema['properties']['aNullableUnion'])
-        ->toBe(['oneOf' => [['type' => 'integer'], ['type' => 'string']], 'nullable' => true])
+        ->toBe(['oneOf' => [['type' => 'string'], ['type' => 'integer']], 'nullable' => true])
         ->and($schema['properties']['aNullable'])
         ->toBe(['type' => 'string', 'nullable' => true]);
 })->group('openapi');
