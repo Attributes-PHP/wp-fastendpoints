@@ -52,7 +52,7 @@ test('Spec meta and info', function () {
     expect($this->spec)
         ->toBeArray()
         ->and($this->spec['openapi'])
-        ->toBe('3.0.3')
+        ->toBe('3.1.0')
         ->and($this->spec['info'])
         ->toBe(['title' => 'Test API', 'version' => '1.2.3'])
         ->and($this->spec['paths'])
@@ -94,18 +94,18 @@ test('Union type-hints become oneOf', function () {
         ]);
 })->group('openapi');
 
-test('Nullable type-hints become nullable schemas', function () {
+test('Nullable type-hints become type arrays', function () {
     expect($this->spec['paths']['/openapi/v1/nullables']['get']['parameters'])
         ->toBe([
             [
                 'name' => 'aNullableString',
                 'in' => 'query',
-                'schema' => ['type' => 'string', 'nullable' => true],
+                'schema' => ['type' => ['string', 'null']],
             ],
             [
                 'name' => 'aNullableInt',
                 'in' => 'query',
-                'schema' => ['type' => 'integer', 'nullable' => true],
+                'schema' => ['type' => ['integer', 'null']],
             ],
         ]);
 })->group('openapi');
@@ -215,13 +215,13 @@ test('Constraints on handler parameters', function () {
                 'name' => 'positive',
                 'in' => 'query',
                 'required' => true,
-                'schema' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
+                'schema' => ['type' => 'integer', 'exclusiveMinimum' => 0],
             ],
             [
                 'name' => 'negative',
                 'in' => 'query',
                 'required' => true,
-                'schema' => ['type' => 'integer', 'maximum' => 0, 'exclusiveMaximum' => true],
+                'schema' => ['type' => 'integer', 'exclusiveMaximum' => 0],
             ],
             [
                 'name' => 'min',
@@ -320,9 +320,9 @@ test('Model schema: union and nullable type-hints', function () {
     expect($schema['properties']['aUnion'])
         ->toBe(['oneOf' => [['type' => 'integer'], ['type' => 'number']]])
         ->and($schema['properties']['aNullableUnion'])
-        ->toBe(['oneOf' => [['type' => 'string'], ['type' => 'integer']], 'nullable' => true])
+        ->toBe(['oneOf' => [['type' => 'string'], ['type' => 'integer'], ['type' => 'null']]])
         ->and($schema['properties']['aNullable'])
-        ->toBe(['type' => 'string', 'nullable' => true]);
+        ->toBe(['type' => ['string', 'null']]);
 })->group('openapi');
 
 test('Model schema: enum type-hints', function () {
@@ -371,9 +371,9 @@ test('Model schema: constraint field attributes', function () {
     $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
 
     expect($schema['properties']['aPositive'])
-        ->toBe(['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true])
+        ->toBe(['type' => 'integer', 'exclusiveMinimum' => 0])
         ->and($schema['properties']['aNegative'])
-        ->toBe(['type' => 'integer', 'maximum' => 0, 'exclusiveMaximum' => true])
+        ->toBe(['type' => 'integer', 'exclusiveMaximum' => 0])
         ->and($schema['properties']['aMin'])
         ->toBe(['type' => 'integer', 'minimum' => 5])
         ->and($schema['properties']['aMax'])
@@ -399,13 +399,12 @@ test('Model schema: Alias, Sensitive and NoSerialize field attributes', function
         ->not->toHaveKey('aNoSerialize');
 })->group('openapi');
 
-test('Model schema: nullable model reference wraps in allOf', function () {
+test('Model schema: nullable model reference wraps in oneOf', function () {
     $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
 
     expect($schema['properties']['aNullableModel'])
         ->toBe([
-            'allOf' => [['$ref' => '#/components/schemas/Category']],
-            'nullable' => true,
+            'oneOf' => [['$ref' => '#/components/schemas/Category'], ['type' => 'null']],
         ]);
 })->group('openapi');
 
@@ -432,7 +431,7 @@ test('Post model schema is registered as a component', function () {
         ->toBe([
             'type' => 'object',
             'properties' => [
-                'post_author' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
+                'post_author' => ['type' => 'integer', 'exclusiveMinimum' => 0],
                 'post_title' => ['type' => 'string'],
                 'post_status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'private']],
             ],

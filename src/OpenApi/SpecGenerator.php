@@ -87,7 +87,7 @@ final class SpecGenerator
         }
 
         return [
-            'openapi' => '3.0.3',
+            'openapi' => '3.1.0',
             'info' => ['title' => $this->title, 'version' => $this->version],
             'paths' => $paths,
             'components' => ['schemas' => $schemas->getComponents()],

@@ -60,7 +60,7 @@ test('Model schema derives properties, aliases, enums and constraints from the m
         ->toBe([
             'type' => 'object',
             'properties' => [
-                'post_author' => ['type' => 'integer', 'minimum' => 0, 'exclusiveMinimum' => true],
+                'post_author' => ['type' => 'integer', 'exclusiveMinimum' => 0],
                 'post_title' => ['type' => 'string'],
                 'post_status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'private']],
             ],
@@ -87,8 +87,7 @@ test('Nested models, sequences, dicts and nullable references', function () {
                 'ids' => ['type' => 'array', 'items' => ['type' => 'integer']],
                 'scores' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer']],
                 'category' => [
-                    'allOf' => [['$ref' => '#/components/schemas/Category']],
-                    'nullable' => true,
+                    'oneOf' => [['$ref' => '#/components/schemas/Category'], ['type' => 'null']],
                 ],
             ],
             'required' => ['title', 'ids', 'scores'],
@@ -106,7 +105,7 @@ test('Union types, nullable types, regex, in and pure enums', function () {
             'type' => 'object',
             'properties' => [
                 'ratio' => ['oneOf' => [['type' => 'integer'], ['type' => 'number']]],
-                'note' => ['type' => 'string', 'nullable' => true],
+                'note' => ['type' => ['string', 'null']],
                 'slug' => ['type' => 'string', 'pattern' => '^[a-z]+$'],
                 'letter' => ['type' => 'string', 'enum' => ['a', 'b']],
                 'toggle' => ['type' => 'string', 'enum' => ['Enabled', 'Disabled']],
@@ -121,7 +120,6 @@ test('Recursive models resolve to a reference without looping', function () {
 
     expect($generator->getComponents()['NodeFixture']['properties']['child'])
         ->toBe([
-            'allOf' => [['$ref' => '#/components/schemas/NodeFixture']],
-            'nullable' => true,
+            'oneOf' => [['$ref' => '#/components/schemas/NodeFixture'], ['type' => 'null']],
         ]);
 })->group('openapi', 'schema');

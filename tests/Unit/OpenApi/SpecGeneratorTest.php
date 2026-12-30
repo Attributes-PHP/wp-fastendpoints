@@ -52,7 +52,7 @@ test('Operation derives path, parameters, docs and responses from the endpoint',
     $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
 
     expect($spec['openapi'])
-        ->toBe('3.0.3')
+        ->toBe('3.1.0')
         ->and($spec['info'])
         ->toBe(['title' => 'Test API', 'version' => '1.0.0'])
         ->and($spec['paths']['/my-posts/v1/{ID}']['get'])

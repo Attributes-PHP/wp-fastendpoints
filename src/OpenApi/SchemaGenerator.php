@@ -110,15 +110,14 @@ final class SchemaGenerator
             match (true) {
                 $instance instanceof Sequence => $schema = $this->sequenceSchema($instance),
                 $instance instanceof Dict => $schema = $this->dictSchema($instance),
-                $instance instanceof Union => $schema = $this->withNullable(
-                    ['oneOf' => array_map($this->specSchema(...), $instance->of)],
-                    $schema['nullable'] ?? false,
-                ),
+                $instance instanceof Union => $schema = [
+                    'oneOf' => array_map($this->specSchema(...), $instance->of),
+                ],
                 $instance instanceof Intersection => $schema = [
                     'allOf' => array_map($this->specSchema(...), $instance->of),
                 ],
-                $instance instanceof Positive => $schema += ['minimum' => 0, 'exclusiveMinimum' => true],
-                $instance instanceof Negative => $schema += ['maximum' => 0, 'exclusiveMaximum' => true],
+                $instance instanceof Positive => $schema += ['exclusiveMinimum' => 0],
+                $instance instanceof Negative => $schema += ['exclusiveMaximum' => 0],
                 $instance instanceof Min => $schema['minimum'] = $instance->value,
                 $instance instanceof Max => $schema['maximum'] = $instance->value,
                 $instance instanceof Between => $schema += [
@@ -195,21 +194,9 @@ final class SchemaGenerator
         }
 
         if ($type instanceof ReflectionUnionType) {
-            $arms = [];
-            $nullable = false;
-            foreach ($type->getTypes() as $arm) {
-                if ($arm instanceof ReflectionNamedType && $arm->getName() === 'null') {
-                    $nullable = true;
+            $arms = array_map($this->typeSchema(...), $type->getTypes());
 
-                    continue;
-                }
-
-                $arms[] = $this->typeSchema($arm);
-            }
-
-            $schema = count($arms) === 1 ? $arms[0] : ['oneOf' => $arms];
-
-            return $this->withNullable($schema, $nullable);
+            return count($arms) === 1 ? $arms[0] : ['oneOf' => $arms];
         }
 
         if ($type instanceof ReflectionIntersectionType) {
@@ -219,7 +206,11 @@ final class SchemaGenerator
         /** @var ReflectionNamedType $type */
         $schema = $this->namedTypeSchema($type);
 
-        return $this->withNullable($schema, $type->allowsNull());
+        if ($type->getName() === 'null') {
+            return $schema;
+        }
+
+        return $type->allowsNull() ? $this->makeNullable($schema) : $schema;
     }
 
     /**
@@ -236,6 +227,7 @@ final class SchemaGenerator
                 'bool', 'true', 'false' => ['type' => 'boolean'],
                 'array', 'iterable' => ['type' => 'array'],
                 'object' => ['type' => 'object'],
+                'null' => ['type' => 'null'],
                 default => [],
             };
         }
@@ -343,26 +335,31 @@ final class SchemaGenerator
             Type::bool => ['type' => 'boolean'],
             Type::sequence => ['type' => 'array'],
             Type::dict, Type::object => ['type' => 'object'],
-            // shortcut: a null arm has no OpenAPI 3.0 equivalent, when to upgrade: OpenAPI 3.1 type arrays
-            Type::null => ['nullable' => true],
+            Type::null => ['type' => 'null'],
         };
     }
 
     /**
-     * Adds nullability to a schema. OpenAPI 3.0 ignores siblings of $ref, so a
-     * nullable reference is wrapped in allOf.
+     * Adds nullability to a schema using OpenAPI 3.1 type arrays. A null arm
+     * is appended to the type array for plain schemas, added to the enum values
+     * for enumerations, and expressed as a oneOf option for $ref schemas.
      */
-    private function withNullable(array $schema, bool $nullable): array
+    private function makeNullable(array $schema): array
     {
-        if (! $nullable) {
+        if (array_key_exists('$ref', $schema)) {
+            return ['oneOf' => [$schema, ['type' => 'null']]];
+        }
+
+        if (isset($schema['type']) && is_string($schema['type'])) {
+            $schema['type'] = [$schema['type'], 'null'];
+            if (isset($schema['enum']) && is_array($schema['enum'])) {
+                $schema['enum'][] = null;
+            }
+
             return $schema;
         }
 
-        if (array_key_exists('$ref', $schema)) {
-            return ['allOf' => [$schema], 'nullable' => true];
-        }
-
-        return $schema + ['nullable' => true];
+        return ['oneOf' => [$schema, ['type' => 'null']]];
     }
 
     /**
