@@ -20,6 +20,7 @@ use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Query;
 use Attributes\Wp\FastEndpoints\Options\Url;
 use Attributes\Wp\FastEndpoints\Router;
+use Attributes\Wp\FastEndpoints\Tests\Helpers\FakeRestServer;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
@@ -31,6 +32,8 @@ beforeEach(function () {
     Depends::cacheClear();
     Monkey\setUp();
     Functions\when('register_rest_route')->justReturn(true);
+    FakeRestServer::$routes = [];
+    Functions\when('rest_get_server')->alias(static fn (): FakeRestServer => new FakeRestServer);
 });
 
 afterEach(function () {
@@ -200,4 +203,44 @@ test('Specifications include sub-routers and exclude the endpoint serving them',
         ->toHaveKeys(['/my-api/v1/ping', '/my-api/v1/posts/{ID}'])
         ->and($spec['paths'])
         ->not->toHaveKey('/my-api/v1/openapi.json');
+})->group('openapi', 'spec');
+
+test('Complete specifications discover every route and enrich FastEndpoints endpoints', function () {
+    FakeRestServer::$routes = [
+        '/wp/v2/posts' => [
+            [
+                'methods' => ['GET' => true],
+                'callback' => '__return_true',
+                'args' => ['per_page' => ['type' => 'integer', 'default' => 10]],
+            ],
+        ],
+        '/my-api/v1/ping' => [
+            ['methods' => ['GET' => true], 'callback' => '__return_true', 'args' => []],
+        ],
+        '/my-api/v1/openapi.json' => [
+            ['methods' => ['GET' => true], 'callback' => '__return_true', 'args' => []],
+        ],
+    ];
+
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', #[OpenApi(summary: 'Ping')]
+    function (): array {
+        return ['pong' => true];
+    });
+    $specEndpoint = $router->openapi('openapi.json', title: 'Test API', version: '2.0.0');
+    $router->registerEndpoints();
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    expect($spec['paths'])
+        ->toHaveKeys(['/wp/v2/posts', '/my-api/v1/ping'])
+        ->and($spec['paths'])
+        ->not
+        ->toHaveKey('/my-api/v1/openapi.json')
+        ->and($spec['paths']['/wp/v2/posts']['get']['parameters'])
+        ->toBe([
+            ['name' => 'per_page', 'in' => 'query', 'schema' => ['type' => 'integer', 'default' => 10]],
+        ])
+        ->and($spec['paths']['/my-api/v1/ping']['get']['summary'])
+        ->toBe('Ping');
 })->group('openapi', 'spec');

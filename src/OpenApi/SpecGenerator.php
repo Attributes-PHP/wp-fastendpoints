@@ -44,8 +44,6 @@ use function is_array;
 use function is_object;
 use function is_string;
 use function is_subclass_of;
-use function preg_replace;
-use function preg_replace_callback;
 use function strtolower;
 use function trim;
 
@@ -95,6 +93,37 @@ final class SpecGenerator
     }
 
     /**
+     * Generates the complete OpenAPI specification: every route registered in
+     * WordPress is discovered from the route registry, and the endpoints of
+     * the given router are enriched with the metadata derived from their
+     * declarations
+     *
+     * @param  EndpointContract|null  $exclude  Endpoint left out of the specification, typically the one serving it.
+     */
+    public function generateComplete(RouterContract $router, ?EndpointContract $exclude = null): array
+    {
+        $spec = $this->generate($router, $exclude);
+
+        $excludePath = null;
+        if ($exclude !== null && $exclude->getFullRoute() !== '') {
+            $excludePath = RouteConverter::convert($exclude->getFullRoute())[0];
+        }
+
+        $complete = (new RegistryGenerator($this->title, $this->version))->generate($excludePath);
+        foreach ($spec['paths'] as $path => $operations) {
+            foreach ($operations as $method => $operation) {
+                $complete['paths'][$path][$method] = $operation;
+            }
+        }
+
+        if ($spec['components']['schemas'] !== []) {
+            $complete['components'] = $spec['components'];
+        }
+
+        return $complete;
+    }
+
+    /**
      * Retrieves the concrete endpoints of a router and its sub-routers
      *
      * @return iterable<Endpoint>
@@ -119,7 +148,7 @@ final class SpecGenerator
      */
     private function operation(Endpoint $endpoint, SchemaGenerator $schemas): array
     {
-        [$path, $patterns] = $this->path($endpoint->getFullRoute());
+        [$path, $patterns] = RouteConverter::convert($endpoint->getFullRoute());
         $operation = ['responses' => $this->responses($endpoint, $schemas)];
 
         $function = $this->reflect($endpoint->getHandler());
@@ -159,33 +188,6 @@ final class SpecGenerator
         }
 
         return ['path' => $path, 'methods' => $methods];
-    }
-
-    /**
-     * Converts a WordPress route into an OpenAPI path. Named regex groups
-     * become path templates and their regex is kept as the parameter pattern.
-     * shortcut: nested groups inside a named group are not parsed, when to
-     * upgrade: if a route needs them
-     *
-     * @return array{string, array<string, string>} The path and the patterns per parameter name.
-     */
-    private function path(string $fullRoute): array
-    {
-        $patterns = [];
-        // Endpoint::register() joins the namespace and the route with a slash
-        // while the route already starts with one
-        $fullRoute = (string) preg_replace('#/{2,}#', '/', $fullRoute);
-        $path = (string) preg_replace_callback(
-            '/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>([^)]+)\)/',
-            static function (array $matches) use (&$patterns): string {
-                $patterns[$matches[1]] = $matches[2];
-
-                return '{'.$matches[1].'}';
-            },
-            $fullRoute,
-        );
-
-        return [$path, $patterns];
     }
 
     /**
