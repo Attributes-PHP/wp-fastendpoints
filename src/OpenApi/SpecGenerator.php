@@ -36,22 +36,19 @@ use Throwable;
 use WP_REST_Request;
 use WP_REST_Response;
 
+use function array_column;
 use function array_filter;
 use function array_key_exists;
-use function array_map;
 use function array_values;
 use function count;
 use function explode;
-use function function_exists;
 use function in_array;
-use function is_array;
 use function is_callable;
 use function is_object;
 use function is_string;
 use function is_subclass_of;
 use function preg_replace;
 use function preg_replace_callback;
-use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -202,19 +199,7 @@ final class SpecGenerator
     private function reflect(callable $handler): ?ReflectionFunctionAbstract
     {
         try {
-            if (is_string($handler) && str_contains($handler, '::')) {
-                [$class, $method] = explode('::', $handler, 2);
-
-                return new ReflectionMethod($class, $method);
-            }
-
-            return match (true) {
-                $handler instanceof Closure => new ReflectionFunction($handler),
-                is_array($handler) => new ReflectionMethod($handler[0], $handler[1]),
-                is_string($handler) && function_exists($handler) => new ReflectionFunction($handler),
-                is_object($handler) => new ReflectionMethod($handler, '__invoke'),
-                default => null,
-            };
+            return new ReflectionFunction(Closure::fromCallable($handler));
         } catch (ReflectionException) {
             return null;
         }
@@ -505,10 +490,7 @@ final class SpecGenerator
             return null;
         }
 
-        $required = false;
-        foreach ($body as $entry) {
-            $required = $required || $entry['required'];
-        }
+        $required = in_array(true, array_column($body, 'required'), true);
 
         if (count($body) === 1 && $body[0]['name'] === null) {
             $schema = $body[0]['schema'];
