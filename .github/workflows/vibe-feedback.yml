@@ -4,17 +4,15 @@ name: Vibe PR Feedback
 #
 # Trigger: a comment containing the trigger phrase (default "@vibe", override with
 # the VIBE_TRIGGER_PHRASE variable) posted as a PR conversation comment, an inline
-# review comment, or a review body — but ONLY when submitted through your own
-# GitHub App (e.g. your Android/iPhone client).
-#
-# Phone gate: GitHub does not record which device a comment was sent from, so the
-# official mobile app and the website are indistinguishable. The only verifiable
-# signal is performed_via_github_app, present when a comment is created through a
-# GitHub App. Set the VIBE_APP_SLUG (e.g. "my-mobile-app") or VIBE_APP_ID (numeric)
-# repo variable to your app: only comments created through that app trigger a run,
-# and comments from any other client (web, official mobile app, other bots) do not.
-# The gate fails closed: until a variable is set, nothing runs and a warning is
-# logged in the triage job.
+# review comment, or a review body — but ONLY from:
+#   - an allowed login: the VIBE_ALLOWED_LOGINS variable (comma-separated,
+#     case-insensitive; default: matapatos), or
+#   - your own GitHub App, e.g. your Android/iPhone client: set VIBE_APP_SLUG
+#     (e.g. "my-mobile-app") or VIBE_APP_ID (numeric) and comments created
+#     through that app match via performed_via_github_app — the only client
+#     signal GitHub exposes (the device itself is not recorded, so the official
+#     mobile app and the website are indistinguishable and never match).
+# Comments from anyone else or any other client never trigger a run.
 #
 # Required secrets:
 #   MISTRAL_API_KEY  Mistral AI Studio API key (https://console.mistral.ai)
@@ -23,12 +21,13 @@ name: Vibe PR Feedback
 #                    GITHUB_TOKEN cannot check out or push to a fork.
 # Optional variables:
 #   VIBE_TRIGGER_PHRASE  comment phrase that triggers a run (default: "@vibe")
-#   VIBE_APP_SLUG        slug of your mobile GitHub App (phone gate)
-#   VIBE_APP_ID          numeric ID of your mobile GitHub App (phone gate)
+#   VIBE_ALLOWED_LOGINS  comma-separated logins allowed to trigger (default: matapatos)
+#   VIBE_APP_SLUG        slug of your GitHub App (app trigger path)
+#   VIBE_APP_ID          numeric ID of your GitHub App (app trigger path)
 #
 # Security: the run executes the PR head code with access to secrets and write
-# permissions, so only comments verifiably created through your own installed
-# GitHub App may trigger it.
+# permissions, so only comments from the allowed logins or verifiably created
+# through your own installed GitHub App may trigger it.
 
 on:
   issue_comment:
@@ -70,6 +69,7 @@ jobs:
           EVENT_PATH: ${{ github.event_path }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TRIGGER_PHRASE: ${{ vars.VIBE_TRIGGER_PHRASE || '@vibe' }}
+          ALLOWED_LOGINS: ${{ vars.VIBE_ALLOWED_LOGINS || 'matapatos' }}
           VIBE_APP_SLUG: ${{ vars.VIBE_APP_SLUG || '' }}
           VIBE_APP_ID: ${{ vars.VIBE_APP_ID || '' }}
         run: |
@@ -77,6 +77,7 @@ jobs:
           # Defaults keep the gate fail-closed and crash-free even when an
           # env var is missing (set -u would otherwise abort the job).
           TRIGGER_PHRASE="${TRIGGER_PHRASE:-@vibe}"
+          ALLOWED_LOGINS="${ALLOWED_LOGINS:-matapatos}"
           VIBE_APP_SLUG="${VIBE_APP_SLUG:-}"
           VIBE_APP_ID="${VIBE_APP_ID:-}"
           event=$(cat "$EVENT_PATH")
@@ -117,12 +118,16 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
 
-          # Phone-app gate. GitHub does not record the device a comment was sent
-          # from; the only verifiable signal is performed_via_github_app, present
-          # when the comment was created through a GitHub App (your mobile client).
-          # Read it from the payload root or the nested comment/review object.
-          # Fails closed: with neither VIBE_APP_SLUG nor VIBE_APP_ID configured,
-          # nothing runs. Only comments created through your app may trigger.
+          # Trigger gate: only comments from an allowed login or created through
+          # the owner's own GitHub App (e.g. the mobile client) may trigger.
+          # GitHub does not record the device a comment was sent from; the only
+          # verifiable app signal is performed_via_github_app, read here from the
+          # payload root or the nested comment/review object.
+          human_match=false
+          if printf '%s' "$ALLOWED_LOGINS" | tr ',' '\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | grep -qixF -- "$commenter"; then
+            human_match=true
+          fi
+
           app_id=$(jq -r '
             def appobj: .performed_via_github_app // .comment.performed_via_github_app // .review.performed_via_github_app // null;
             if appobj == null then "" else (appobj.id // "" | tostring) end
@@ -133,11 +138,6 @@ jobs:
             else (appobj.slug // ((appobj.html_url // "") | split("/") | last) // "") end
           ' <<<"$event")
 
-          if [ -z "$VIBE_APP_SLUG" ] && [ -z "$VIBE_APP_ID" ]; then
-            echo "::warning::Phone-app gate is not configured. Set the VIBE_APP_SLUG or VIBE_APP_ID repo variable to your mobile GitHub App; until then only comments submitted via your app may trigger this workflow, so nothing runs."
-            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-
           app_match=false
           if [ -n "$VIBE_APP_ID" ] && [ "$app_id" = "$VIBE_APP_ID" ]; then
             app_match=true
@@ -145,7 +145,8 @@ jobs:
           if [ -n "$VIBE_APP_SLUG" ] && [ -n "$app_slug" ] && [ "$app_slug" = "$VIBE_APP_SLUG" ]; then
             app_match=true
           fi
-          if [ "$app_match" != "true" ]; then
+
+          if [ "$human_match" != "true" ] && [ "$app_match" != "true" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
 
