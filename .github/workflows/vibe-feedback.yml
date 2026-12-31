@@ -41,9 +41,6 @@ on:
 permissions: {}
 
 env:
-  TRIGGER_PHRASE: ${{ vars.VIBE_TRIGGER_PHRASE || '@vibe' }}
-  VIBE_APP_SLUG: ${{ vars.VIBE_APP_SLUG || '' }}
-  VIBE_APP_ID: ${{ vars.VIBE_APP_ID || '' }}
   VIBE_VERSION: "3.2.10"
   VIBE_MAX_TURNS: "60"
   VIBE_TIME_LIMIT: "1800"
@@ -72,8 +69,16 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PATH: ${{ github.event_path }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGER_PHRASE: ${{ vars.VIBE_TRIGGER_PHRASE || '@vibe' }}
+          VIBE_APP_SLUG: ${{ vars.VIBE_APP_SLUG || '' }}
+          VIBE_APP_ID: ${{ vars.VIBE_APP_ID || '' }}
         run: |
           set -euo pipefail
+          # Defaults keep the gate fail-closed and crash-free even when an
+          # env var is missing (set -u would otherwise abort the job).
+          TRIGGER_PHRASE="${TRIGGER_PHRASE:-@vibe}"
+          VIBE_APP_SLUG="${VIBE_APP_SLUG:-}"
+          VIBE_APP_ID="${VIBE_APP_ID:-}"
           event=$(cat "$EVENT_PATH")
 
           case "$EVENT_NAME" in
