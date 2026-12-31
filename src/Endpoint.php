@@ -503,4 +503,14 @@ class Endpoint implements EndpointInterface
     {
         return $this->responseSchema;
     }
+
+    /**
+     * Retrieves the dependency definitions registered through Router::inject()
+     *
+     * @internal
+     */
+    public function getDefinitions(): array
+    {
+        return $this->definitions;
+    }
 }

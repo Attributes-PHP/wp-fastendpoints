@@ -10,9 +10,11 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\OpenApi;
 
+use Attribute;
 use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\OpenApi\OpenApi;
 use Attributes\Wp\FastEndpoints\OpenApi\SpecGenerator;
+use Attributes\Wp\FastEndpoints\Options\BaseOption;
 use Attributes\Wp\FastEndpoints\Options\Cookie;
 use Attributes\Wp\FastEndpoints\Options\File;
 use Attributes\Wp\FastEndpoints\Options\Header;
@@ -36,6 +38,24 @@ beforeEach(function () {
 afterEach(function () {
     Monkey\tearDown();
 });
+
+#[Attribute(Attribute::TARGET_PARAMETER)]
+class ExtraQueryOption extends BaseOption
+{
+    public function resolve(WP_REST_Request $request, int $extra = 0): mixed
+    {
+        return $request->get_query_params()[$this->fieldName] ?? $extra;
+    }
+}
+
+#[Attribute(Attribute::TARGET_PARAMETER)]
+class DependsQueryOption extends BaseOption
+{
+    public function resolve(WP_REST_Request $request, #[Depends] string $dep = 'none'): mixed
+    {
+        return $dep;
+    }
+}
 
 mutates(SpecGenerator::class);
 
@@ -200,4 +220,92 @@ test('Specifications include sub-routers and exclude the endpoint serving them',
         ->toHaveKeys(['/my-api/v1/ping', '/my-api/v1/posts/{ID}'])
         ->and($spec['paths'])
         ->not->toHaveKey('/my-api/v1/openapi.json');
+})->group('openapi', 'spec');
+
+test('Depends parameters document the request inputs of their definition factories', function () {
+    $router = new Router('my-api', 'v1');
+    $router->inject('post', fn (int $ID, string $scope = 'read'): string => "$ID:$scope");
+    $router->get('posts/(?P<ID>[\d]+)', fn (#[Depends] string $post): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/posts/{ID}']['get']['parameters'])
+        ->toBe([
+            ['name' => 'ID', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+            ['name' => 'scope', 'in' => 'query', 'schema' => ['type' => 'string']],
+        ]);
+})->group('openapi', 'spec');
+
+test('Depends factories with model type-hints become the request body', function () {
+    $router = new Router('my-api', 'v1');
+    $router->inject('post', fn (Post $post): Post => $post);
+    $router->post('posts', fn (#[Depends] Post $post): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/posts']['post']['requestBody'])
+        ->toBe([
+            'content' => [
+                'application/json' => ['schema' => ['$ref' => '#/components/schemas/Post']],
+            ],
+            'required' => true,
+        ]);
+})->group('openapi', 'spec');
+
+test('Nested Depends parameters resolve further definitions', function () {
+    $router = new Router('my-api', 'v1');
+    $router->inject('name', fn (string $firstName): string => $firstName);
+    $router->inject('user', fn (#[Depends] string $name, int $age): string => "$name:$age");
+    $router->get('user', fn (#[Depends] string $user): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/user']['get']['parameters'])
+        ->toBe([
+            ['name' => 'firstName', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
+            ['name' => 'age', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+        ]);
+})->group('openapi', 'spec');
+
+test('A cycle of Depends definitions stops the expansion', function () {
+    $router = new Router('my-api', 'v1');
+    $router->inject('user', fn (#[Depends] string $user): string => $user);
+    $router->get('user', fn (#[Depends] string $user): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/user']['get'])->not->toHaveKey('parameters');
+})->group('openapi', 'spec');
+
+test('Option attributes document the request inputs of their resolve() signature', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('options', fn (#[ExtraQueryOption] string $value): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/options']['get']['parameters'])
+        ->toBe([
+            ['name' => 'value', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
+            ['name' => 'extra', 'in' => 'query', 'schema' => ['type' => 'integer']],
+        ]);
+})->group('openapi', 'spec');
+
+test('Nested Depends inside an option resolve() signature resolve further definitions', function () {
+    $router = new Router('my-api', 'v1');
+    $router->inject('dep', fn (int $level): string => (string) $level);
+    $router->get('options', fn (#[DependsQueryOption] string $value): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/options']['get']['parameters'])
+        ->toBe([
+            ['name' => 'value', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
+            ['name' => 'level', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+        ]);
 })->group('openapi', 'spec');

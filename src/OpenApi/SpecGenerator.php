@@ -24,6 +24,7 @@ use Attributes\Wp\FastEndpoints\Options\Header;
 use Attributes\Wp\FastEndpoints\Options\Json;
 use Attributes\Wp\FastEndpoints\Options\Url;
 use Closure;
+use ReflectionException;
 use ReflectionFunction;
 use ReflectionFunctionAbstract;
 use ReflectionMethod;
@@ -31,21 +32,26 @@ use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionType;
 use ReflectionUnionType;
+use Throwable;
 use WP_REST_Request;
 use WP_REST_Response;
 
 use function array_filter;
 use function array_key_exists;
 use function array_map;
+use function array_values;
 use function count;
 use function explode;
+use function function_exists;
 use function in_array;
 use function is_array;
+use function is_callable;
 use function is_object;
 use function is_string;
 use function is_subclass_of;
 use function preg_replace;
 use function preg_replace_callback;
+use function str_contains;
 use function strtolower;
 use function trim;
 
@@ -144,6 +150,7 @@ final class SpecGenerator
                 $function,
                 $patterns,
                 $schemas,
+                $endpoint->getDefinitions(),
             );
             if ($parameters !== []) {
                 $operation['parameters'] = $parameters;
@@ -189,15 +196,28 @@ final class SpecGenerator
     }
 
     /**
-     * Reflects an endpoint handler, when its callable form allows it
+     * Reflects an endpoint handler or a definition factory, when its callable
+     * form allows it
      */
     private function reflect(callable $handler): ?ReflectionFunctionAbstract
     {
-        return match (true) {
-            $handler instanceof Closure, is_string($handler) => new ReflectionFunction($handler),
-            is_array($handler) => new ReflectionMethod($handler[0], $handler[1]),
-            default => null,
-        };
+        try {
+            if (is_string($handler) && str_contains($handler, '::')) {
+                [$class, $method] = explode('::', $handler, 2);
+
+                return new ReflectionMethod($class, $method);
+            }
+
+            return match (true) {
+                $handler instanceof Closure => new ReflectionFunction($handler),
+                is_array($handler) => new ReflectionMethod($handler[0], $handler[1]),
+                is_string($handler) && function_exists($handler) => new ReflectionFunction($handler),
+                is_object($handler) => new ReflectionMethod($handler, '__invoke'),
+                default => null,
+            };
+        } catch (ReflectionException) {
+            return null;
+        }
     }
 
     /**
@@ -206,22 +226,96 @@ final class SpecGenerator
      * container uses at runtime
      *
      * @param  array<string, string>  $patterns  Route regex patterns per parameter name.
+     * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
      * @return array{parameters: array, requestBody: ?array}
      */
     private function inputs(
         ReflectionFunctionAbstract $function,
         array $patterns,
         SchemaGenerator $schemas,
+        array $definitions,
     ): array {
-        $configs = ($function->getAttributes(CallConfigs::class)[0] ?? null)?->newInstance();
-        $generator = $configs?->getAliasGenerator();
+        ['parameters' => $parameters, 'body' => $body, 'files' => $files] = $this->collectInputs(
+            $function,
+            $patterns,
+            $schemas,
+            $definitions,
+            [],
+            false,
+        );
+
+        // The same definition can be consumed by several parameters, and
+        // OpenAPI requires entries unique per name and location
+        $unique = [];
+        foreach ($parameters as $entry) {
+            $unique[$entry['name'].' '.$entry['in']] ??= $entry;
+        }
+        $parameters = array_values($unique);
+
+        $unique = [];
+        foreach ($body as $entry) {
+            $unique[$entry['name'] ?? $entry['field']] ??= $entry;
+        }
+
+        return ['parameters' => $parameters, 'requestBody' => $this->requestBody(array_values($unique), $files)];
+    }
+
+    /**
+     * Collects the parameters and the body entries a callable reads from the
+     * request, recursing into the callables behind its parameters: a #[Depends]
+     * marker reads the definition registered through Router::inject(), and an
+     * option attribute resolves its value through resolve(), both of which the
+     * container calls with arguments of their own that can read the request too
+     *
+     * @param  array<string, string>  $patterns  Route regex patterns per parameter name.
+     * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
+     * @param  array<string>  $stack  Keys of the callables already being expanded, which stops cycles.
+     * @param  bool  $nested  Whether the callable is a definition factory or an option resolve() method,
+     *                        whose parameters the container resolves by alias or own name only and
+     *                        without ever invoking an option attribute declared on them.
+     * @return array{parameters: array, body: array, files: bool}
+     */
+    private function collectInputs(
+        ReflectionFunctionAbstract $function,
+        array $patterns,
+        SchemaGenerator $schemas,
+        array $definitions,
+        array $stack,
+        bool $nested,
+    ): array {
+        $generator = $nested
+            ? null
+            : ($function->getAttributes(CallConfigs::class)[0] ?? null)?->newInstance()?->getAliasGenerator();
 
         $parameters = [];
         $body = [];
         $files = false;
 
         foreach ($function->getParameters() as $parameter) {
-            if ($parameter->isVariadic() || $parameter->getAttributes(Depends::class) !== []) {
+            if ($parameter->isVariadic()) {
+                continue;
+            }
+
+            if ($parameter->getAttributes(Depends::class) !== []) {
+                $name = $schemas->fieldName($parameter, $generator);
+                $definition = $definitions[$name] ?? null;
+                if (is_callable($definition) && ! in_array('depends:'.$name, $stack, true)) {
+                    $factory = $this->reflect($definition);
+                    if ($factory !== null) {
+                        $collected = $this->collectInputs(
+                            $factory,
+                            $patterns,
+                            $schemas,
+                            $definitions,
+                            [...$stack, 'depends:'.$name],
+                            true,
+                        );
+                        $parameters = [...$parameters, ...$collected['parameters']];
+                        $body = [...$body, ...$collected['body']];
+                        $files = $files || $collected['files'];
+                    }
+                }
+
                 continue;
             }
 
@@ -232,6 +326,12 @@ final class SpecGenerator
             }
 
             $option = $this->option($parameter);
+            // The container never invokes an option attribute declared on a
+            // nested callable, so the parameter reads nothing from the request
+            if ($nested && $option !== null) {
+                continue;
+            }
+
             $name = $option['name'] ?? $schemas->fieldName($parameter, $generator);
             $schema = $schemas->forType($type, $parameter->getAttributes());
             $required = ! $parameter->isDefaultValueAvailable() && ! ($type?->allowsNull() ?? false);
@@ -260,26 +360,74 @@ final class SpecGenerator
                     'schema' => $schema,
                     'required' => $required,
                 ];
+            } else {
+                if ($in === 'path') {
+                    $required = true;
+                    if (isset($patterns[$name]) && ($schema['type'] ?? null) === 'string') {
+                        $schema['pattern'] = $patterns[$name];
+                    }
+                }
 
+                $parameters[] = array_filter([
+                    'name' => $name,
+                    'in' => $in,
+                    'required' => $required,
+                    'schema' => $schema,
+                ]);
+            }
+
+            if ($option !== null) {
+                $collected = $this->optionInputs($parameter, $patterns, $schemas, $definitions, $stack);
+                $parameters = [...$parameters, ...$collected['parameters']];
+                $body = [...$body, ...$collected['body']];
+                $files = $files || $collected['files'];
+            }
+        }
+
+        return ['parameters' => $parameters, 'body' => $body, 'files' => $files];
+    }
+
+    /**
+     * Collects the inputs of the resolve() method behind the option attribute
+     * a parameter declares: the container calls resolve() like a definition
+     * factory, so the type-hints its own signature declares read from the
+     * request too, nested #[Depends] markers included
+     *
+     * @param  array<string, string>  $patterns  Route regex patterns per parameter name.
+     * @param  array<string, callable>  $definitions  Definitions registered through Router::inject().
+     * @param  array<string>  $stack  Keys of the callables already being expanded, which stops cycles.
+     * @return array{parameters: array, body: array, files: bool}
+     */
+    private function optionInputs(
+        ReflectionParameter $parameter,
+        array $patterns,
+        SchemaGenerator $schemas,
+        array $definitions,
+        array $stack,
+    ): array {
+        foreach ($parameter->getAttributes() as $attribute) {
+            $class = $attribute->getName();
+            if (! is_subclass_of($class, BaseOption::class) || in_array('option:'.$class, $stack, true)) {
                 continue;
             }
 
-            if ($in === 'path') {
-                $required = true;
-                if (isset($patterns[$name]) && ($schema['type'] ?? null) === 'string') {
-                    $schema['pattern'] = $patterns[$name];
-                }
+            try {
+                $resolver = new ReflectionMethod($attribute->newInstance(), 'resolve');
+            } catch (Throwable) {
+                continue;
             }
 
-            $parameters[] = array_filter([
-                'name' => $name,
-                'in' => $in,
-                'required' => $required,
-                'schema' => $schema,
-            ]);
+            return $this->collectInputs(
+                $resolver,
+                $patterns,
+                $schemas,
+                $definitions,
+                [...$stack, 'option:'.$class],
+                true,
+            );
         }
 
-        return ['parameters' => $parameters, 'requestBody' => $this->requestBody($body, $files)];
+        return ['parameters' => [], 'body' => [], 'files' => false];
     }
 
     /**

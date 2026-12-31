@@ -17,6 +17,7 @@ use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
 use Attributes\Wp\FastEndpoints\Tests\Models\Bulletin;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Attributes\Wp\FastEndpoints\Tests\Models\Toggle;
+use Attributes\Wp\FastEndpoints\Tests\Models\TypeHintsPayload;
 use Brain\Monkey;
 
 beforeEach(function () {
@@ -60,19 +61,31 @@ test('Model schema derives properties, aliases, enums and constraints from the m
         ->toBe([
             'type' => 'object',
             'properties' => [
+                'ID' => ['type' => ['integer', 'null'], 'exclusiveMinimum' => 0, 'writeOnly' => true],
                 'post_author' => ['type' => 'integer', 'exclusiveMinimum' => 0],
                 'post_title' => ['type' => 'string'],
                 'post_status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'private']],
+                'post_type' => ['type' => ['string', 'null'], 'enum' => ['page', 'post', null], 'writeOnly' => true],
             ],
             'required' => ['post_author', 'post_title', 'post_status'],
         ]);
 })->group('openapi', 'schema');
 
-test('NoSerialize properties are left out of the schema', function () {
+test('NoSerialize and Sensitive properties stay in the schema as write-only', function () {
     $generator = new SchemaGenerator;
     $generator->forModel(Post::class);
+    $generator->forModel(TypeHintsPayload::class);
 
-    expect($generator->getComponents()['Post']['properties'])->not->toHaveKeys(['ID', 'post_type']);
+    expect($generator->getComponents()['Post']['properties']['ID']['writeOnly'])
+        ->toBeTrue()
+        ->and($generator->getComponents()['Post']['properties']['post_type']['writeOnly'])
+        ->toBeTrue()
+        ->and($generator->getComponents()['TypeHintsPayload']['properties']['aSensitive'])
+        ->toBe(['type' => 'string', 'writeOnly' => true])
+        ->and($generator->getComponents()['TypeHintsPayload']['properties']['aNoSerialize'])
+        ->toBe(['type' => 'string', 'writeOnly' => true])
+        ->and($generator->getComponents()['TypeHintsPayload']['required'])
+        ->toContain('aSensitive', 'aNoSerialize');
 })->group('openapi', 'schema');
 
 test('Nested models, sequences, dicts and nullable references', function () {

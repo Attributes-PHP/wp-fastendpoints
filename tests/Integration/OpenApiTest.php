@@ -389,14 +389,17 @@ test('Model schema: constraint field attributes', function () {
 })->group('openapi');
 
 test('Model schema: Alias, Sensitive and NoSerialize field attributes', function () {
-    $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
+    $properties = $this->spec['components']['schemas']['TypeHintsPayload']['properties'];
 
-    expect($schema['properties'])
+    expect($properties)
         ->toHaveKey('aliased_name')
-        ->and($schema['properties'])
-        ->not->toHaveKey('anAliased')->and($schema['properties'])
-        ->not->toHaveKey('aSensitive')->and($schema['properties'])
-        ->not->toHaveKey('aNoSerialize');
+        ->and($properties)
+        ->not
+        ->toHaveKey('anAliased')
+        ->and($properties['aSensitive'])
+        ->toBe(['type' => 'string', 'writeOnly' => true])
+        ->and($properties['aNoSerialize'])
+        ->toBe(['type' => 'string', 'writeOnly' => true]);
 })->group('openapi');
 
 test('Model schema: nullable model reference wraps in oneOf', function () {
@@ -417,8 +420,8 @@ test('Model schema: required fields', function () {
         ->toContain('aSequence', 'aUniqueSequence', 'aSequenceOfUnion', 'aDict', 'aDictOfSequence')
         ->toContain('aUnionAttribute', 'anIntersectionAttribute')
         ->toContain('aPositive', 'aNegative', 'aMin', 'aMax', 'aBetween', 'aMultipleOf', 'aRegex', 'anIn')
-        ->toContain('aliased_name')
-        ->not->toContain('aNullableUnion', 'aNullable', 'aNullableModel', 'aSensitive', 'aNoSerialize');
+        ->toContain('aliased_name', 'aSensitive', 'aNoSerialize')
+        ->not->toContain('aNullableUnion', 'aNullable', 'aNullableModel');
 })->group('openapi');
 
 test('Model schema: ModelConfigs extra=forbid sets additionalProperties', function () {
@@ -431,9 +434,11 @@ test('Post model schema is registered as a component', function () {
         ->toBe([
             'type' => 'object',
             'properties' => [
+                'ID' => ['type' => ['integer', 'null'], 'exclusiveMinimum' => 0, 'writeOnly' => true],
                 'post_author' => ['type' => 'integer', 'exclusiveMinimum' => 0],
                 'post_title' => ['type' => 'string'],
                 'post_status' => ['type' => 'string', 'enum' => ['publish', 'draft', 'private']],
+                'post_type' => ['type' => ['string', 'null'], 'enum' => ['page', 'post', null], 'writeOnly' => true],
             ],
             'required' => ['post_author', 'post_title', 'post_status'],
         ]);

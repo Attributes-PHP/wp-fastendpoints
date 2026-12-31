@@ -151,17 +151,20 @@ final class SchemaGenerator
                 continue;
             }
 
-            // Responses never serialize these (ResponseMiddleware), so they
-            // are left out of the documented schema altogether
+            $name = $this->fieldName($property, $generator);
+            $schema = $this->forType($property->getType(), $property->getAttributes());
+
+            // Responses never serialize these properties (ResponseMiddleware),
+            // but requests still hydrate them, so they stay in the schema as
+            // write-only: accepted in a request payload, never sent back
             if (
                 $property->getAttributes(NoSerialize::class) !== []
                 || $property->getAttributes(Sensitive::class) !== []
             ) {
-                continue;
+                $schema['writeOnly'] = true;
             }
 
-            $name = $this->fieldName($property, $generator);
-            $properties[$name] = $this->forType($property->getType(), $property->getAttributes());
+            $properties[$name] = $schema;
 
             $type = $property->getType();
             if (! $property->hasDefaultValue() && ! ($type?->allowsNull() ?? true)) {
