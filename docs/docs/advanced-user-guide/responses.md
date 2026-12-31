@@ -22,6 +22,9 @@ behavior rather than providing model validation. A model returned directly is al
 registered; without response middleware, the model object remains as returned. Direct enum responses are normalized to
 their backing value or case name.
 
+The same model also describes the endpoint's response in the [OpenAPI specification](/advanced-user-guide/openapi)
+you can serve with `openapi()`.
+
 ## Early return
 
 To avoid those scenarios we can either return a WP_Error or a WP_REST_Response.

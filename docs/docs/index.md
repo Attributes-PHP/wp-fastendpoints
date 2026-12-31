@@ -17,6 +17,7 @@
 
 - Validates data via type-hints
 - Removes unwanted fields from responses
+- Generates [OpenAPI specifications](/advanced-user-guide/openapi) from endpoint declarations
 - Middlewares support
 - No magic router. It uses WordPress [*`register_rest_route`*](https://developer.wordpress.org/reference/functions/register_rest_route/)
 - Able to treat plugins as dependencies via [WP-FastEndpoints Depends](https://github.com/attributes-php/wp-fastendpoints-depends)
