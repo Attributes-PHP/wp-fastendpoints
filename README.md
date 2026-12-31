@@ -28,8 +28,6 @@
 - WordPress 6.x
 - [attributes-php/strictify](https://packagist.org/packages/Attributes-PHP/strictify)
 
-We aim to support versions that haven't reached their end-of-life.
-
 ## Installation
 
 ```bash
