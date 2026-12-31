@@ -158,9 +158,9 @@ test('Option attributes map to their OpenAPI locations', function () {
     expect($this->spec['paths']['/openapi/v1/options/{ID}']['get']['parameters'])
         ->toBe([
             ['name' => 'ID', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-            ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string']],
-            ['name' => 'x-token', 'in' => 'header', 'schema' => ['type' => 'string']],
-            ['name' => 'session', 'in' => 'cookie', 'schema' => ['type' => 'string']],
+            ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
+            ['name' => 'x-token', 'in' => 'header', 'schema' => ['type' => 'string', 'default' => '']],
+            ['name' => 'session', 'in' => 'cookie', 'schema' => ['type' => 'string', 'default' => '']],
         ]);
 })->group('openapi');
 
@@ -295,7 +295,7 @@ test('Sub-router endpoints are included in the specification', function () {
         ->toHaveKey('/openapi/v1/sub/ping')
         ->and($this->spec['paths']['/openapi/v1/sub/ping']['get']['parameters'])
         ->toBe([
-            ['name' => 'message', 'in' => 'query', 'schema' => ['type' => 'string']],
+            ['name' => 'message', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
         ]);
 })->group('openapi');
 

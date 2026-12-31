@@ -336,6 +336,14 @@ final class SpecGenerator
             $schema = $schemas->forType($type, $parameter->getAttributes());
             $required = ! $parameter->isDefaultValueAvailable() && ! ($type?->allowsNull() ?? false);
 
+            // A declared default is documented in the schema: it is the value
+            // the runtime falls back to when the request holds nothing for the
+            // parameter. A null default is already expressed by the nullable
+            // type and by the absence from the required list, so it is left out.
+            if ($parameter->isDefaultValueAvailable() && $parameter->getDefaultValue() !== null) {
+                $schema['default'] = $parameter->getDefaultValue();
+            }
+
             $in = $option['in'] ?? null;
             // A model type-hint without an option attribute reads the request payload
             if ($in === null && $this->isModelType($type)) {

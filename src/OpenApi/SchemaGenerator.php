@@ -154,6 +154,13 @@ final class SchemaGenerator
             $name = $this->fieldName($property, $generator);
             $schema = $this->forType($property->getType(), $property->getAttributes());
 
+            // A declared default is documented in the schema: it is the value
+            // hydration falls back to when the payload omits the key. A null
+            // default is already expressed by the nullable type, so it is left out.
+            if ($property->hasDefaultValue() && $property->getDefaultValue() !== null) {
+                $schema['default'] = $property->getDefaultValue();
+            }
+
             // Responses never serialize these properties (ResponseMiddleware),
             // but requests still hydrate them, so they stay in the schema as
             // write-only: accepted in a request payload, never sent back

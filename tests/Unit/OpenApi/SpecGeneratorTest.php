@@ -89,7 +89,7 @@ test('Operation derives path, parameters, docs and responses from the endpoint',
             'tags' => ['posts'],
             'parameters' => [
                 ['name' => 'ID', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-                ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string']],
+                ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
             ],
         ])
         ->and($spec['components']['schemas'])
@@ -154,7 +154,7 @@ test('Option attributes map to their OpenAPI locations and DI parameters are ski
         ->toBe([
             ['name' => 'x-token', 'in' => 'header', 'required' => true, 'schema' => ['type' => 'string']],
             ['name' => 'session', 'in' => 'cookie', 'required' => true, 'schema' => ['type' => 'string']],
-            ['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer']],
+            ['name' => 'page', 'in' => 'query', 'schema' => ['type' => 'integer', 'default' => 1]],
         ]);
 })->group('openapi', 'spec');
 
@@ -196,7 +196,7 @@ test('Unattributed scalar type-hints read the url parameters first, then the que
     expect($spec['paths']['/my-api/v1/posts/{ID}']['get']['parameters'])
         ->toBe([
             ['name' => 'ID', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-            ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string']],
+            ['name' => 'search', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
         ]);
 })->group('openapi', 'spec');
 
@@ -233,7 +233,7 @@ test('Depends parameters document the request inputs of their definition factori
     expect($spec['paths']['/my-api/v1/posts/{ID}']['get']['parameters'])
         ->toBe([
             ['name' => 'ID', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
-            ['name' => 'scope', 'in' => 'query', 'schema' => ['type' => 'string']],
+            ['name' => 'scope', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => 'read']],
         ]);
 })->group('openapi', 'spec');
 
@@ -291,7 +291,7 @@ test('Option attributes document the request inputs of their resolve() signature
     expect($spec['paths']['/my-api/v1/options']['get']['parameters'])
         ->toBe([
             ['name' => 'value', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
-            ['name' => 'extra', 'in' => 'query', 'schema' => ['type' => 'integer']],
+            ['name' => 'extra', 'in' => 'query', 'schema' => ['type' => 'integer', 'default' => 0]],
         ]);
 })->group('openapi', 'spec');
 
