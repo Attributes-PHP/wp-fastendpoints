@@ -13,6 +13,7 @@ namespace Attributes\Wp\FastEndpoints\Tests\Unit\OpenApi;
 use Attributes\Strictify\BaseModel;
 use Attributes\Strictify\Fields\Constraints\In;
 use Attributes\Strictify\Fields\Constraints\Regex;
+use Attributes\Strictify\ModelConfigs;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
 use Attributes\Wp\FastEndpoints\Tests\Models\Bulletin;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
@@ -48,6 +49,14 @@ class NodeFixture extends BaseModel
     public string $name;
 
     public ?NodeFixture $child = null;
+}
+
+#[ModelConfigs(aliasGenerator: 'camel')]
+class CamelFixture extends BaseModel
+{
+    public string $post_title;
+
+    public ?int $post_author = null;
 }
 
 mutates(SchemaGenerator::class);
@@ -134,5 +143,20 @@ test('Recursive models resolve to a reference without looping', function () {
     expect($generator->getComponents()['NodeFixture']['properties']['child'])
         ->toBe([
             'oneOf' => [['$ref' => '#/components/schemas/NodeFixture'], ['type' => 'null']],
+        ]);
+})->group('openapi', 'schema');
+
+test('ModelConfigs alias generator camel renames properties', function () {
+    $generator = new SchemaGenerator;
+    $generator->forModel(CamelFixture::class);
+
+    expect($generator->getComponents()['CamelFixture'])
+        ->toBe([
+            'type' => 'object',
+            'properties' => [
+                'postTitle' => ['type' => 'string'],
+                'postAuthor' => ['type' => ['integer', 'null']],
+            ],
+            'required' => ['postTitle'],
         ]);
 })->group('openapi', 'schema');

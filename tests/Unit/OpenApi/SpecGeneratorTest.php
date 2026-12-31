@@ -11,7 +11,9 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\OpenApi;
 
 use Attribute;
+use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
+use Attributes\Strictify\Fields\Alias;
 use Attributes\Wp\FastEndpoints\OpenApi\OpenApi;
 use Attributes\Wp\FastEndpoints\OpenApi\SpecGenerator;
 use Attributes\Wp\FastEndpoints\Options\BaseOption;
@@ -307,5 +309,38 @@ test('Nested Depends inside an option resolve() signature resolve further defini
         ->toBe([
             ['name' => 'value', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
             ['name' => 'level', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+        ]);
+})->group('openapi', 'spec');
+
+test('CallConfigs alias generator renames handler parameters', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('options', #[CallConfigs(aliasGenerator: 'snake')]
+    function (#[Query] int $postId, string $searchTerm = ''): array {
+        return [];
+    });
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/options']['get']['parameters'])
+        ->toBe([
+            ['name' => 'post_id', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+            ['name' => 'search_term', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
+        ]);
+})->group('openapi', 'spec');
+
+test('Alias attribute renames handler parameters', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('hello', function (#[Alias('hello')] string $greeting, #[Query, Alias('post_id')] int $postId): array {
+        return [];
+    });
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/hello']['get']['parameters'])
+        ->toBe([
+            ['name' => 'hello', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
+            ['name' => 'post_id', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
         ]);
 })->group('openapi', 'spec');
