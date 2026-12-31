@@ -67,6 +67,7 @@ use UnitEnum;
 
 use function array_key_exists;
 use function array_map;
+use function array_replace;
 use function enum_exists;
 use function implode;
 use function in_array;
@@ -138,14 +139,11 @@ final class SchemaGenerator
         foreach ($attributes as $attribute) {
             $instance = $attribute->newInstance();
             match (true) {
-                $instance instanceof Sequence => $schema = $this->sequenceSchema($instance),
-                $instance instanceof Dict => $schema = $this->dictSchema($instance),
-                $instance instanceof Union => $schema = [
-                    'oneOf' => array_map($this->specSchema(...), $instance->of),
-                ],
-                $instance instanceof Intersection => $schema = [
-                    'allOf' => array_map($this->specSchema(...), $instance->of),
-                ],
+                $instance instanceof Sequence,
+                $instance instanceof Dict,
+                $instance instanceof Union,
+                $instance instanceof Intersection,
+                    => $schema = $this->specSchema($instance),
                 $instance instanceof Positive => $schema += ['exclusiveMinimum' => 0],
                 $instance instanceof Negative => $schema += ['exclusiveMaximum' => 0],
                 $instance instanceof Min => $schema['minimum'] = $instance->value,
@@ -181,71 +179,50 @@ final class SchemaGenerator
             $instance instanceof Url => $schema + ['format' => 'uri'],
             $instance instanceof Ip => $this->ipSchema($instance, $schema),
             $instance instanceof DateTimeConstraint => $this->dateTimeSchema($instance, $schema),
-            $instance instanceof Ulid => $this->withKey(
+            $instance instanceof Ulid => array_replace($schema, [
+                'pattern' => '^[0-7][0-9A-HJ-KM-NP-TV-Za-hj-km-np-tv-z]{25}$',
+            ]),
+            $instance instanceof Digit => array_replace($schema, ['pattern' => '^[0-9]+$']),
+            $instance instanceof Xdigit => array_replace($schema, ['pattern' => '^[0-9A-Fa-f]+$']),
+            $instance instanceof Slug => array_replace($schema, ['pattern' => '^[a-z0-9]+(?:-[a-z0-9]+)*$']),
+            $instance instanceof HexRgbColor => array_replace($schema, [
+                'pattern' => '^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$',
+            ]),
+            $instance instanceof Domain => array_replace($schema, [
+                'pattern' => '^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$',
+            ]),
+            $instance instanceof MacAddress => array_replace($schema, [
+                'pattern' => '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$',
+            ]),
+            $instance instanceof Version => array_replace($schema, [
+                'pattern' =>
+                    '^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+                        .'(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
+                        .'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
+            ]),
+            $instance instanceof Base64 => array_replace($schema, [
+                'pattern' => '^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
+            ]),
+            $instance instanceof Ascii => array_replace($schema, ['pattern' => '^[\x00-\x7F]*$']),
+            $instance instanceof AlphaDash => array_replace($schema, ['pattern' => '^[A-Za-z0-9_-]*$']),
+            $instance instanceof Alnum => array_replace($schema, [
+                'pattern' => '^[A-Za-z0-9'.$this->charClass($instance->extra).']*$',
+            ]),
+            $instance instanceof Alpha => array_replace($schema, [
+                'pattern' => '^[A-Za-z'.$this->charClass($instance->extra).']*$',
+            ]),
+            $instance instanceof StartsWith, $instance instanceof EndsWith => $this->alternationSchema(
+                $instance,
                 $schema,
-                'pattern',
-                '^[0-7][0-9A-HJ-KM-NP-TV-Za-hj-km-np-tv-z]{25}$',
             ),
-            $instance instanceof Digit => $this->withKey($schema, 'pattern', '^[0-9]+$'),
-            $instance instanceof Xdigit => $this->withKey($schema, 'pattern', '^[0-9A-Fa-f]+$'),
-            $instance instanceof Slug => $this->withKey($schema, 'pattern', '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
-            $instance instanceof HexRgbColor => $this->withKey(
+            $instance instanceof Contains, $instance instanceof ContainsAny => $this->containsSchema(
+                $instance,
                 $schema,
-                'pattern',
-                '^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$',
             ),
-            $instance instanceof Domain => $this->withKey(
-                $schema,
-                'pattern',
-                '^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$',
-            ),
-            $instance instanceof MacAddress => $this->withKey(
-                $schema,
-                'pattern',
-                '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$',
-            ),
-            $instance instanceof Version => $this->withKey(
-                $schema,
-                'pattern',
-                '^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
-                .'(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
-                .'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
-            ),
-            $instance instanceof Base64 => $this->withKey(
-                $schema,
-                'pattern',
-                '^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
-            ),
-            $instance instanceof Ascii => $this->withKey($schema, 'pattern', '^[\x00-\x7F]*$'),
-            $instance instanceof AlphaDash => $this->withKey($schema, 'pattern', '^[A-Za-z0-9_-]*$'),
-            $instance instanceof Alnum => $this->withKey(
-                $schema,
-                'pattern',
-                '^[A-Za-z0-9'.$this->charClass($instance->extra).']*$',
-            ),
-            $instance instanceof Alpha => $this->withKey(
-                $schema,
-                'pattern',
-                '^[A-Za-z'.$this->charClass($instance->extra).']*$',
-            ),
-            $instance instanceof StartsWith => $this->prefixSchema($instance, $schema),
-            $instance instanceof EndsWith => $this->suffixSchema($instance, $schema),
-            $instance instanceof Contains => $this->containsSchema($instance, $schema, any: false),
-            $instance instanceof ContainsAny => $this->containsSchema($instance, $schema, any: true),
             $instance instanceof Size => $this->sizeSchema($instance, $schema),
-            $instance instanceof Even => $this->withKey($schema, 'multipleOf', 2),
+            $instance instanceof Even => array_replace($schema, ['multipleOf' => 2]),
             default => $schema,
         };
-    }
-
-    /**
-     * Sets a key on the schema and returns it, so match arms can stay expressions
-     */
-    private function withKey(array $schema, string $key, mixed $value): array
-    {
-        $schema[$key] = $value;
-
-        return $schema;
     }
 
     /**
@@ -284,14 +261,8 @@ final class SchemaGenerator
 
         $pattern = $this->dateFormatPattern($constraint->format);
 
-        return $pattern === null ? $schema : $this->withKey($schema, 'pattern', $pattern);
+        return $pattern === null ? $schema : array_replace($schema, ['pattern' => $pattern]);
     }
-
-    /**
-     * Tokens date_create_from_format() cannot parse, or parses against the
-     * timezone database: no faithful pattern exists for them.
-     */
-    private const UNMAPPED_DATE_TOKENS = ['e', 'T', 'Z', 'I', 'N', 'w', 'z', 'W', 'o', 'L', 'B', 'c', 'r', 't'];
 
     /**
      * Converts a PHP date format into an ECMA-262 pattern, token by token.
@@ -341,7 +312,8 @@ final class SchemaGenerator
                 'U' => '-?\d+',
                 ' ', "\t" => '\s*',
                 '!', '|', '+' => '',
-                default => in_array($char, self::UNMAPPED_DATE_TOKENS, true) ? null : $this->quote($char),
+                'e', 'T', 'Z', 'I', 'N', 'w', 'z', 'W', 'o', 'L', 'B', 'c', 'r', 't' => null,
+                default => $this->quote($char),
             };
             if ($fragment === null) {
                 return null;
@@ -360,7 +332,7 @@ final class SchemaGenerator
     {
         return (
             '('
-            .$this->ciAlternation([
+            .$this->ci(implode('|', [
                 'Mon(day)?',
                 'Tue(sday)?',
                 'Wed(nesday)?',
@@ -368,7 +340,7 @@ final class SchemaGenerator
                 'Fri(day)?',
                 'Sat(urday)?',
                 'Sun(day)?',
-            ])
+            ]))
             .')'
         );
     }
@@ -381,7 +353,7 @@ final class SchemaGenerator
     {
         return (
             '('
-            .$this->ciAlternation([
+            .$this->ci(implode('|', [
                 'Jan(uary)?',
                 'Feb(ruary)?',
                 'Mar(ch)?',
@@ -394,20 +366,9 @@ final class SchemaGenerator
                 'Oct(ober)?',
                 'Nov(ember)?',
                 'Dec(ember)?',
-            ])
+            ]))
             .')'
         );
-    }
-
-    /**
-     * Alternation of literals with every letter expanded to a case-insensitive
-     * character class; regex syntax in the literals (groups, optionals) is kept
-     *
-     * @param  array<string>  $literals
-     */
-    private function ciAlternation(array $literals): string
-    {
-        return implode('|', array_map($this->ci(...), $literals));
     }
 
     /**
@@ -423,34 +384,23 @@ final class SchemaGenerator
     }
 
     /**
-     * StartsWith accepts any of its declared prefixes: an alternation anchored
-     * at the start. Empty lists and empty prefixes are malformed at runtime and
-     * left unmapped.
+     * StartsWith and EndsWith accept any of their declared values: an
+     * alternation anchored at the corresponding end. Empty lists and empty
+     * values are malformed at runtime and left unmapped.
      */
-    private function prefixSchema(StartsWith $constraint, array $schema): array
+    private function alternationSchema(StartsWith|EndsWith $constraint, array $schema): array
     {
-        $prefixes = $this->quotedValues($constraint->values);
+        $values = $this->quotedValues($constraint->values);
 
-        if ($prefixes === []) {
+        if ($values === []) {
             return $schema;
         }
 
-        return $this->withKey($schema, 'pattern', '^('.implode('|', $prefixes).')');
-    }
+        $alternation = '('.implode('|', $values).')';
 
-    /**
-     * EndsWith accepts any of its declared suffixes: an alternation anchored at
-     * the end. Empty lists and empty suffixes are malformed at runtime.
-     */
-    private function suffixSchema(EndsWith $constraint, array $schema): array
-    {
-        $suffixes = $this->quotedValues($constraint->values);
-
-        if ($suffixes === []) {
-            return $schema;
-        }
-
-        return $this->withKey($schema, 'pattern', '('.implode('|', $suffixes).')$');
+        return array_replace($schema, [
+            'pattern' => $constraint instanceof StartsWith ? '^'.$alternation : $alternation.'$',
+        ]);
     }
 
     /**
@@ -460,12 +410,13 @@ final class SchemaGenerator
      * so both forms can coexist for union type-hints. Explicitly non-string,
      * non-array type-hints are malformed at runtime and left unmapped.
      */
-    private function containsSchema(Contains|ContainsAny $constraint, array $schema, bool $any): array
+    private function containsSchema(Contains|ContainsAny $constraint, array $schema): array
     {
         if ($constraint->values === []) {
             return $schema;
         }
 
+        $any = $constraint instanceof ContainsAny;
         ['string' => $stringForm, 'array' => $arrayForm] = $this->valueForms($schema);
 
         if ($stringForm) {
@@ -732,22 +683,12 @@ final class SchemaGenerator
     private function enumSchema(string $class): array
     {
         $enum = new ReflectionEnum($class);
-        if ($enum->isSubclassOf(BackedEnum::class)) {
-            $backingType = $enum->getBackingType()?->getName();
-
-            return [
-                'type' => $backingType === 'int' ? 'integer' : 'string',
-                'enum' => array_map(
-                    static fn (BackedEnum $case): int|string => $case->value,
-                    $class::cases(),
-                ),
-            ];
-        }
+        $backingType = $enum->getBackingType()?->getName();
 
         return [
-            'type' => 'string',
+            'type' => $backingType === 'int' ? 'integer' : 'string',
             'enum' => array_map(
-                static fn (UnitEnum $case): string => $case->name,
+                static fn (UnitEnum $case): int|string => $case instanceof BackedEnum ? $case->value : $case->name,
                 $class::cases(),
             ),
         ];
@@ -822,10 +763,6 @@ final class SchemaGenerator
      */
     private function makeNullable(array $schema): array
     {
-        if (array_key_exists('$ref', $schema)) {
-            return ['oneOf' => [$schema, ['type' => 'null']]];
-        }
-
         if (isset($schema['type']) && is_string($schema['type'])) {
             $schema['type'] = [$schema['type'], 'null'];
             if (isset($schema['enum']) && is_array($schema['enum'])) {
