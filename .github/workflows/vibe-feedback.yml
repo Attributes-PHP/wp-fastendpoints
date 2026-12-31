@@ -1,0 +1,302 @@
+name: Vibe PR Feedback
+
+# Addresses PR review feedback with Mistral Vibe.
+#
+# Trigger: a comment containing the trigger phrase (default "@vibe", override with
+# the VIBE_TRIGGER_PHRASE variable) posted as a PR conversation comment, an inline
+# review comment, or a review body — but ONLY when submitted through your own
+# GitHub App (e.g. your Android/iPhone client).
+#
+# Phone gate: GitHub does not record which device a comment was sent from, so the
+# official mobile app and the website are indistinguishable. The only verifiable
+# signal is performed_via_github_app, present when a comment is created through a
+# GitHub App. Set the VIBE_APP_SLUG (e.g. "my-mobile-app") or VIBE_APP_ID (numeric)
+# repo variable to your app: only comments created through that app trigger a run,
+# and comments from any other client (web, official mobile app, other bots) do not.
+# The gate fails closed: until a variable is set, nothing runs and a warning is
+# logged in the triage job.
+#
+# Required secrets:
+#   MISTRAL_API_KEY  Mistral AI Studio API key (https://console.mistral.ai)
+# Optional secrets:
+#   VIBE_GH_TOKEN    PAT with repo write access. Only needed for PRs from forks:
+#                    GITHUB_TOKEN cannot check out or push to a fork.
+# Optional variables:
+#   VIBE_TRIGGER_PHRASE  comment phrase that triggers a run (default: "@vibe")
+#   VIBE_APP_SLUG        slug of your mobile GitHub App (phone gate)
+#   VIBE_APP_ID          numeric ID of your mobile GitHub App (phone gate)
+#
+# Security: the run executes the PR head code with access to secrets and write
+# permissions, so only comments verifiably created through your own installed
+# GitHub App may trigger it.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+env:
+  TRIGGER_PHRASE: ${{ vars.VIBE_TRIGGER_PHRASE || '@vibe' }}
+  VIBE_APP_SLUG: ${{ vars.VIBE_APP_SLUG || '' }}
+  VIBE_APP_ID: ${{ vars.VIBE_APP_ID || '' }}
+  VIBE_VERSION: "3.2.10"
+  VIBE_MAX_TURNS: "60"
+  VIBE_TIME_LIMIT: "1800"
+  VIBE_MAX_PRICE: "5.00"
+
+concurrency:
+  group: vibe-feedback-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Check trigger
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.trigger.outputs.run }}
+      pr_number: ${{ steps.trigger.outputs.pr_number }}
+      trigger_body: ${{ steps.trigger.outputs.trigger_body }}
+      trigger_url: ${{ steps.trigger.outputs.trigger_url }}
+      trigger_kind: ${{ steps.trigger.outputs.trigger_kind }}
+      commenter: ${{ steps.trigger.outputs.commenter }}
+    steps:
+      - id: trigger
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PATH: ${{ github.event_path }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          event=$(cat "$EVENT_PATH")
+
+          case "$EVENT_NAME" in
+            issue_comment)
+              # PR conversation comments only; plain issues are ignored.
+              if [ "$(jq -r '.issue.pull_request != null' <<<"$event")" != "true" ]; then
+                echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+              fi
+              trigger_body=$(jq -r '.comment.body // ""' <<<"$event")
+              pr_number=$(jq -r '.issue.number' <<<"$event")
+              trigger_url=$(jq -r '.comment.html_url' <<<"$event")
+              trigger_kind="issue_comment"
+              commenter=$(jq -r '.comment.user.login' <<<"$event")
+              ;;
+            pull_request_review_comment)
+              trigger_body=$(jq -r '.comment.body // ""' <<<"$event")
+              pr_number=$(jq -r '.pull_request.number' <<<"$event")
+              trigger_url=$(jq -r '.comment.html_url' <<<"$event")
+              trigger_kind="review_comment"
+              commenter=$(jq -r '.comment.user.login' <<<"$event")
+              ;;
+            pull_request_review)
+              trigger_body=$(jq -r '.review.body // ""' <<<"$event")
+              pr_number=$(jq -r '.pull_request.number' <<<"$event")
+              trigger_url=$(jq -r '.review.html_url' <<<"$event")
+              trigger_kind="review"
+              commenter=$(jq -r '.review.user.login' <<<"$event")
+              ;;
+            *)
+              echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+              ;;
+          esac
+
+          # The trigger phrase must appear in the comment.
+          if ! grep -qiF -- "$TRIGGER_PHRASE" <<<"$trigger_body"; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          # Phone-app gate. GitHub does not record the device a comment was sent
+          # from; the only verifiable signal is performed_via_github_app, present
+          # when the comment was created through a GitHub App (your mobile client).
+          # Read it from the payload root or the nested comment/review object.
+          # Fails closed: with neither VIBE_APP_SLUG nor VIBE_APP_ID configured,
+          # nothing runs. Only comments created through your app may trigger.
+          app_id=$(jq -r '
+            def appobj: .performed_via_github_app // .comment.performed_via_github_app // .review.performed_via_github_app // null;
+            if appobj == null then "" else (appobj.id // "" | tostring) end
+          ' <<<"$event")
+          app_slug=$(jq -r '
+            def appobj: .performed_via_github_app // .comment.performed_via_github_app // .review.performed_via_github_app // null;
+            if appobj == null then ""
+            else (appobj.slug // ((appobj.html_url // "") | split("/") | last) // "") end
+          ' <<<"$event")
+
+          if [ -z "$VIBE_APP_SLUG" ] && [ -z "$VIBE_APP_ID" ]; then
+            echo "::warning::Phone-app gate is not configured. Set the VIBE_APP_SLUG or VIBE_APP_ID repo variable to your mobile GitHub App; until then only comments submitted via your app may trigger this workflow, so nothing runs."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          app_match=false
+          if [ -n "$VIBE_APP_ID" ] && [ "$app_id" = "$VIBE_APP_ID" ]; then
+            app_match=true
+          fi
+          if [ -n "$VIBE_APP_SLUG" ] && [ -n "$app_slug" ] && [ "$app_slug" = "$VIBE_APP_SLUG" ]; then
+            app_match=true
+          fi
+          if [ "$app_match" != "true" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          # Only open PRs can receive commits.
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr_number" --jq .state)" != "open" ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+
+          {
+            echo "run=true"
+            echo "pr_number=$pr_number"
+            echo "trigger_url=$trigger_url"
+            echo "trigger_kind=$trigger_kind"
+            echo "commenter=$commenter"
+            echo "trigger_body<<VIBE_EOF"
+            echo "$trigger_body"
+            echo "VIBE_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+  address:
+    name: Address feedback
+    needs: triage
+    if: needs.triage.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.VIBE_GH_TOKEN || secrets.GITHUB_TOKEN }}
+      MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+      PR_NUMBER: ${{ needs.triage.outputs.pr_number }}
+    steps:
+      - name: PR details
+        id: pr
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" > pr.json
+          {
+            echo "head_repo=$(jq -r '.head.repo.full_name' pr.json)"
+            echo "head_ref=$(jq -r '.head.ref' pr.json)"
+            echo "is_fork=$(jq -r '.head.repo.fork' pr.json)"
+            echo "title=$(jq -r '.title' pr.json)"
+            echo "url=$(jq -r '.html_url' pr.json)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Warn on fork without PAT
+        if: steps.pr.outputs.is_fork == 'true'
+        run: |
+          if [ -z "${{ secrets.VIBE_GH_TOKEN }}" ]; then
+            echo "::warning::Fork PR and no VIBE_GH_TOKEN secret set. Checkout and push to the fork will fail. Set a PAT with repo write access as VIBE_GH_TOKEN to support fork PRs."
+          fi
+
+      - name: Checkout PR head
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.pr.outputs.head_repo }}
+          ref: ${{ steps.pr.outputs.head_ref }}
+          token: ${{ secrets.VIBE_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          fetch-depth: 0
+
+      - name: Configure git author
+        run: |
+          git config user.name "Mistral Vibe"
+          git config user.email "vibe@mistral.ai"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer update --prefer-stable --no-interaction --no-progress --ansi
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8
+
+      - name: Install Vibe CLI
+        run: |
+          uv tool install --python 3.13 "mistral-vibe==${VIBE_VERSION}"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          vibe --version
+
+      - name: Collect feedback digest
+        env:
+          VIBE_TRIGGER_URL: ${{ needs.triage.outputs.trigger_url }}
+        run: bash .github/scripts/collect-pr-feedback.sh "$PR_NUMBER" .vibe/run/feedback.md
+
+      - name: Write agent prompt
+        env:
+          TRIGGER_BODY: ${{ needs.triage.outputs.trigger_body }}
+          TRIGGER_URL: ${{ needs.triage.outputs.trigger_url }}
+          TRIGGER_KIND: ${{ needs.triage.outputs.trigger_kind }}
+          COMMENTER: ${{ needs.triage.outputs.commenter }}
+          PR_TITLE: ${{ steps.pr.outputs.title }}
+          PR_URL: ${{ steps.pr.outputs.url }}
+          HEAD_REF: ${{ steps.pr.outputs.head_ref }}
+          HEAD_REPO: ${{ steps.pr.outputs.head_repo }}
+          IS_FORK: ${{ steps.pr.outputs.is_fork }}
+        run: |
+          set -euo pipefail
+          {
+            echo "You are Mistral Vibe running headless in GitHub Actions on pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY}."
+            echo
+            echo "This run was triggered via ${TRIGGER_KIND} by @${COMMENTER}: ${TRIGGER_URL}"
+            echo
+            echo "Trigger comment:"
+            echo
+            echo '````markdown'
+            echo "$TRIGGER_BODY"
+            echo '````'
+            echo
+            echo 'Load the `pr-feedback` skill (`.vibe/skills/pr-feedback/SKILL.md`) and follow it'
+            echo 'exactly to address the feedback digest at `.vibe/run/feedback.md`: implement each'
+            echo 'suggestion, run the tests, commit and push to the head branch, reply to every'
+            echo 'comment with the decision, and resolve the threads you addressed.'
+            echo
+            echo "Hard rules:"
+            echo "- Work only on this PR's head branch (${HEAD_REF} in ${HEAD_REPO}). Never push to the base branch."
+            echo "- Never commit files under .vibe/run/ or other run artifacts."
+            echo "- Reply to every feedback comment, even when declining it (say why)."
+            echo "- Only resolve a thread when its feedback is fully addressed and pushed."
+            echo
+            echo "## Run context"
+            echo
+            echo "- pr: #${PR_NUMBER} ${PR_TITLE}"
+            echo "- pr_url: ${PR_URL}"
+            echo "- head_branch: ${HEAD_REF} (repo ${HEAD_REPO}, fork: ${IS_FORK})"
+            echo "- feedback_digest: .vibe/run/feedback.md"
+            echo "- tests: composer run-script test:lint and test:unit at minimum; test:integration and test:endtoend need Docker/wp-env, run them when the change touches REST behavior."
+          } > .vibe/run/prompt.md
+
+      - name: Run Vibe
+        run: |
+          vibe --prompt-file .vibe/run/prompt.md \
+            --auto-approve \
+            --trust \
+            --max-turns "$VIBE_MAX_TURNS" \
+            --time-limit "$VIBE_TIME_LIMIT" \
+            --max-price "$VIBE_MAX_PRICE" \
+            --output-dir .vibe/run/vibe-output
+
+      - name: Upload Vibe run output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vibe-feedback-pr${{ needs.triage.outputs.pr_number }}-${{ github.run_id }}
+          path: .vibe/run/vibe-output/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Report failure on PR
+        if: failure()
+        run: |
+          gh pr comment "$PR_NUMBER" --body "The Vibe feedback run did not finish cleanly. See the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) for logs; some replies may already have been posted."
