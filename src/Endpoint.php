@@ -63,6 +63,11 @@ class Endpoint implements EndpointInterface
     protected array $args = [];
 
     /**
+     * Response schema declared through returns(), if any
+     */
+    protected string|object|null $responseSchema = null;
+
+    /**
      * Main endpoint handler
      *
      * @var callable
@@ -224,6 +229,7 @@ class Endpoint implements EndpointInterface
      */
     public function returns(string|object $schema): self
     {
+        $this->responseSchema = $schema;
         $responseSchema = new ResponseMiddleware($schema);
         $this->onResponseHandlers[] = $responseSchema->onResponse(...);
 
@@ -466,5 +472,45 @@ class Endpoint implements EndpointInterface
     public function getFullRoute(): string
     {
         return $this->fullRoute;
+    }
+
+    /**
+     * Retrieves the HTTP method of the endpoint
+     *
+     * @internal
+     */
+    public function getMethod(): string
+    {
+        return $this->method;
+    }
+
+    /**
+     * Retrieves the handler of the endpoint
+     *
+     * @internal
+     */
+    public function getHandler(): callable
+    {
+        return $this->handler;
+    }
+
+    /**
+     * Retrieves the response schema declared through returns(), if any
+     *
+     * @internal
+     */
+    public function getResponseSchema(): string|object|null
+    {
+        return $this->responseSchema;
+    }
+
+    /**
+     * Retrieves the dependency definitions registered through Router::inject()
+     *
+     * @internal
+     */
+    public function getDefinitions(): array
+    {
+        return $this->definitions;
     }
 }
