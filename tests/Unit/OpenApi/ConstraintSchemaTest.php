@@ -128,6 +128,24 @@ class ConstraintFixture extends BaseModel
     #[DateTime(format: 'd/m/Y')]
     public string $dateCustom;
 
+    #[DateTime(format: 'd/m/Y H:i')]
+    public string $dateTimeCustom;
+
+    #[DateTime(format: 'h:i A')]
+    public string $time12;
+
+    #[DateTime(format: 'Y-m-d\TH:i:s.uP')]
+    public string $dateTimeMicro;
+
+    #[DateTime(format: 'D, d M Y')]
+    public string $dateTextual;
+
+    #[DateTime(format: 'd/m/Y H:i:s e')]
+    public string $dateTimeZone;
+
+    #[DateTime(format: 'c')]
+    public string $dateComposite;
+
     #[StartsWith('https://', 'http://')]
     public string $startsWith;
 
@@ -290,12 +308,45 @@ test('size and even constraints map to numeric keywords', function () {
         ->toBe(['type' => 'integer', 'multipleOf' => 2]);
 })->group('openapi', 'schema', 'constraints');
 
+test('custom datetime formats map to patterns', function () {
+    $properties = constraintProperties();
+
+    expect($properties['dateCustom'])
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}$',
+        ])
+        ->and($properties['dateTimeCustom'])
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}\s*([01]?\d|2[0-3]):[0-5]\d$',
+        ])
+        ->and($properties['time12'])
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(\d|1[0-2]):[0-5]\d\s*([Aa][Mm]|[Pp][Mm])$',
+        ])
+        ->and($properties['dateTimeMicro'])
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^\d{1,4}-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])T([01]?\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{1,6}([Zz]|[+-]\d{1,2}:\d{2})$',
+        ]);
+
+    // textual names expand to case-insensitive short-or-full alternations
+    expect($properties['dateTextual']['pattern'])
+        ->toStartWith('^([mM][oO][nN]')
+        ->toContain('[dD][eE][cC]([eE][mM][bB][eE][rR])?')
+        ->toEndWith('\d{1,4}$');
+})->group('openapi', 'schema', 'constraints');
+
 test('constraints without an OpenAPI expression are left unmapped', function () {
     $properties = constraintProperties();
 
     expect($properties['ip'])
         ->toBe(['type' => 'string'])
-        ->and($properties['dateCustom'])
+        ->and($properties['dateTimeZone'])
+        ->toBe(['type' => 'string'])
+        ->and($properties['dateComposite'])
         ->toBe(['type' => 'string'])
         ->and($properties['odd'])
         ->toBe(['type' => 'integer'])
