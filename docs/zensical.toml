@@ -30,6 +30,7 @@ nav = [
       { "Dependencies" = "advanced-user-guide/dependency-injection/injectables.md" },
     ] },
     { "Responses" = "advanced-user-guide/responses.md" },
+    { "OpenAPI" = "advanced-user-guide/openapi.md" },
     { "Middlewares" = "advanced-user-guide/middlewares.md" },
     { "Treat plugins as dependencies" = "advanced-user-guide/plugins-as-dependencies.md" },
   ] },
