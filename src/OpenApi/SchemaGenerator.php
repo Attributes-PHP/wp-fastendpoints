@@ -76,8 +76,11 @@ use function is_subclass_of;
 use function lcfirst;
 use function preg_match;
 use function preg_replace;
+use function preg_replace_callback;
 use function str_replace;
+use function strlen;
 use function strtolower;
+use function strtoupper;
 use function strtr;
 use function ucwords;
 
@@ -261,9 +264,12 @@ final class SchemaGenerator
     }
 
     /**
-     * DateTime maps the formats OpenAPI can express: a plain date and an
-     * RFC 3339 date-time. Any other PHP format, and the timezone (which
-     * changes parsing, not the wire value), are left unmapped.
+     * DateTime maps the formats OpenAPI can express natively — a plain date and
+     * an RFC 3339 date-time — to their format. Any other format is documented
+     * the FastAPI way: a pattern derived from the PHP format tokens, so the
+     * schema shows the expected shape while the runtime validator keeps doing
+     * the real parsing. Formats using tokens without a faithful expression
+     * (timezone names, output-only tokens) stay unmapped.
      */
     private function dateTimeSchema(DateTimeConstraint $constraint, array $schema): array
     {
@@ -272,8 +278,148 @@ final class SchemaGenerator
             'Y-m-d\\TH:i:sP', 'X-m-d\\TH:i:sP' => 'date-time',
             default => null,
         };
+        if ($format !== null) {
+            return $schema + ['format' => $format];
+        }
 
-        return $format === null ? $schema : $schema + ['format' => $format];
+        $pattern = $this->dateFormatPattern($constraint->format);
+
+        return $pattern === null ? $schema : $this->withKey($schema, 'pattern', $pattern);
+    }
+
+    /**
+     * Tokens date_create_from_format() cannot parse, or parses against the
+     * timezone database: no faithful pattern exists for them.
+     */
+    private const UNMAPPED_DATE_TOKENS = ['e', 'T', 'Z', 'I', 'N', 'w', 'z', 'W', 'o', 'L', 'B', 'c', 'r', 't'];
+
+    /**
+     * Converts a PHP date format into an ECMA-262 pattern, token by token.
+     * Returns null when the format uses a token without a faithful expression.
+     * The fragments mirror the parser's leniency: day and month fields accept
+     * one or two digits, the year one to four, minutes and seconds exactly two,
+     * textual names are case-insensitive and accept short and full forms, and
+     * a space in the format matches any whitespace run, including none.
+     * Calendar validity (February 30th) is enforced at runtime only.
+     */
+    private function dateFormatPattern(string $format): ?string
+    {
+        if ($format === '') {
+            return '^$';
+        }
+
+        $pattern = '';
+        $length = strlen($format);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $format[$i];
+            if ($char === '\\') {
+                $i++;
+                if ($i >= $length) {
+                    return null;
+                }
+                $pattern .= $this->quote($format[$i]);
+                continue;
+            }
+
+            $fragment = match ($char) {
+                'd', 'j' => '(0?[1-9]|[12]\d|3[01])',
+                'm', 'n' => '(0?[1-9]|1[0-2])',
+                'Y' => '\d{1,4}',
+                'y' => '\d{1,2}',
+                'X', 'x' => '[+-]?\d+',
+                'H', 'G' => '([01]?\d|2[0-3])',
+                'h', 'g' => '(\d|1[0-2])',
+                'i', 's' => '[0-5]\d',
+                'u' => '\d{1,6}',
+                'v' => '\d{1,3}',
+                'a', 'A' => '([Aa][Mm]|[Pp][Mm])',
+                'D', 'l' => $this->dayNamePattern(),
+                'M', 'F' => $this->monthNamePattern(),
+                'S' => '([Ss][Tt]|[Nn][Dd]|[Rr][Dd]|[Tt][Hh])',
+                'O' => '([+-]\d{3,4}|[+-]\d{2}:\d{2})',
+                'P', 'p' => '([Zz]|[+-]\d{1,2}:\d{2})',
+                'U' => '-?\d+',
+                ' ', "\t" => '\s*',
+                '!', '|', '+' => '',
+                default => in_array($char, self::UNMAPPED_DATE_TOKENS, true) ? null : $this->quote($char),
+            };
+            if ($fragment === null) {
+                return null;
+            }
+            $pattern .= $fragment;
+        }
+
+        return '^'.$pattern.'$';
+    }
+
+    /**
+     * Day names as a case-insensitive alternation of their short and full
+     * forms, which is what the parser accepts for both D and l.
+     */
+    private function dayNamePattern(): string
+    {
+        return (
+            '('
+            .$this->ciAlternation([
+                'Mon(day)?',
+                'Tue(sday)?',
+                'Wed(nesday)?',
+                'Thu(rsday)?',
+                'Fri(day)?',
+                'Sat(urday)?',
+                'Sun(day)?',
+            ])
+            .')'
+        );
+    }
+
+    /**
+     * Month names as a case-insensitive alternation of their short and full
+     * forms, which is what the parser accepts for both M and F.
+     */
+    private function monthNamePattern(): string
+    {
+        return (
+            '('
+            .$this->ciAlternation([
+                'Jan(uary)?',
+                'Feb(ruary)?',
+                'Mar(ch)?',
+                'Apr(il)?',
+                'May',
+                'Jun(e)?',
+                'Jul(y)?',
+                'Aug(ust)?',
+                'Sep(tember)?',
+                'Oct(ober)?',
+                'Nov(ember)?',
+                'Dec(ember)?',
+            ])
+            .')'
+        );
+    }
+
+    /**
+     * Alternation of literals with every letter expanded to a case-insensitive
+     * character class; regex syntax in the literals (groups, optionals) is kept
+     *
+     * @param  array<string>  $literals
+     */
+    private function ciAlternation(array $literals): string
+    {
+        return implode('|', array_map($this->ci(...), $literals));
+    }
+
+    /**
+     * Expands every letter of a literal into a case-insensitive character class
+     */
+    private function ci(string $literal): string
+    {
+        return (string) preg_replace_callback(
+            '/[A-Za-z]/',
+            static fn (array $matches): string => '['.strtolower($matches[0]).strtoupper($matches[0]).']',
+            $literal,
+        );
     }
 
     /**
