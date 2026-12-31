@@ -1,6 +1,7 @@
 .idea/
 node_modules/
 .DS_Store
+/.vibe/run/
 wp/
 wp-content/
 *.cache
