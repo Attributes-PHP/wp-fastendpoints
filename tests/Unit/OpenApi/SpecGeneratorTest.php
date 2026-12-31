@@ -14,6 +14,8 @@ use Attribute;
 use Attributes\Strictify\CallConfigs;
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Fields\Alias;
+use Attributes\Strictify\Fields\Constraints\Digit;
+use Attributes\Strictify\Fields\Constraints\Email;
 use Attributes\Wp\FastEndpoints\OpenApi\OpenApi;
 use Attributes\Wp\FastEndpoints\OpenApi\SpecGenerator;
 use Attributes\Wp\FastEndpoints\Options\BaseOption;
@@ -342,5 +344,31 @@ test('Alias attribute renames handler parameters', function () {
         ->toBe([
             ['name' => 'hello', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'string']],
             ['name' => 'post_id', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']],
+        ]);
+})->group('openapi', 'spec');
+
+test('constraints on handler parameters map into the parameter schema', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('constraints', function (#[Query, Digit] string $code, #[Query, Email] string $email): array {
+        return [];
+    });
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/constraints']['get']['parameters'])
+        ->toBe([
+            [
+                'name' => 'code',
+                'in' => 'query',
+                'required' => true,
+                'schema' => ['type' => 'string', 'pattern' => '^[0-9]+$'],
+            ],
+            [
+                'name' => 'email',
+                'in' => 'query',
+                'required' => true,
+                'schema' => ['type' => 'string', 'format' => 'email'],
+            ],
         ]);
 })->group('openapi', 'spec');
