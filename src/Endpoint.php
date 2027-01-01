@@ -94,6 +94,13 @@ class Endpoint implements EndpointInterface
     protected array $permissionHandlers = [];
 
     /**
+     * Capabilities declared through hasCap()
+     *
+     * @var array<string>
+     */
+    protected array $capabilities = [];
+
+    /**
      * Set of inherited router permission callbacks.
      *
      * @var array<callable>
@@ -199,6 +206,8 @@ class Endpoint implements EndpointInterface
         if (! $capability) {
             wp_die(esc_html__('Invalid capability. Empty capability given'));
         }
+
+        $this->capabilities[] = $capability;
 
         return $this->permission(function (WP_REST_Request $request) use ($capability, $args): bool|WpError {
             foreach ($args as &$arg) {
@@ -512,5 +521,15 @@ class Endpoint implements EndpointInterface
     public function getDefinitions(): array
     {
         return $this->definitions;
+    }
+
+    /**
+     * Retrieves the capabilities declared through hasCap()
+     *
+     * @internal
+     */
+    public function getCapabilities(): array
+    {
+        return $this->capabilities;
     }
 }

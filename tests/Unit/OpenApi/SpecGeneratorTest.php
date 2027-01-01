@@ -372,3 +372,40 @@ test('constraints on handler parameters map into the parameter schema', function
             ],
         ]);
 })->group('openapi', 'spec');
+
+test('hasCap marks the operation as authenticated', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('public', fn (): array => []);
+    $router->get('private', fn (): array => [])->hasCap('edit_posts');
+    $router
+        ->post('write', fn (): array => [])
+        ->hasCap('edit_post', '<ID>')
+        ->hasCap('publish_posts');
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/public']['get'])
+        ->not
+        ->toHaveKey('security')
+        ->and($spec['paths']['/my-api/v1/private']['get']['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($spec['paths']['/my-api/v1/private']['get']['x-capabilities'])
+        ->toBe(['edit_posts'])
+        ->and($spec['paths']['/my-api/v1/write']['post']['x-capabilities'])
+        ->toBe(['edit_post', 'publish_posts'])
+        ->and($spec['components']['securitySchemes'])
+        ->toBe(['basicAuth' => ['type' => 'http', 'scheme' => 'basic']]);
+})->group('openapi', 'spec');
+
+test('Specifications without capabilities declare no security schemes', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('public', fn (): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['components'])
+        ->not->toHaveKey('securitySchemes')->and($spec['paths']['/my-api/v1/public']['get'])
+        ->not->toHaveKey('security');
+})->group('openapi', 'spec');

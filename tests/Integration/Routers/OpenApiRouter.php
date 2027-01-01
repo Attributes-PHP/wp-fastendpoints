@@ -192,6 +192,13 @@ $subRouter->get('ping', function (#[Query] string $message = ''): array {
 });
 $router->includeRouter($subRouter);
 
+// Capabilities mark the operation as authenticated
+$router
+    ->get('private', function (): array {
+        return [];
+    })
+    ->hasCap('edit_posts');
+
 // The specification endpoint itself
 $router->openapi('openapi.json', title: 'Test API', version: '1.2.3');
 

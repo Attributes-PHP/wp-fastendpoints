@@ -299,6 +299,15 @@ test('Sub-router endpoints are included in the specification', function () {
         ]);
 })->group('openapi');
 
+test('hasCap marks the operation as authenticated', function () {
+    expect($this->spec['paths']['/openapi/v1/private']['get']['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($this->spec['paths']['/openapi/v1/private']['get']['x-capabilities'])
+        ->toBe(['edit_posts'])
+        ->and($this->spec['components']['securitySchemes'])
+        ->toBe(['basicAuth' => ['type' => 'http', 'scheme' => 'basic']]);
+})->group('openapi');
+
 test('Model schema: scalar type-hints', function () {
     $schema = $this->spec['components']['schemas']['TypeHintsPayload'];
 

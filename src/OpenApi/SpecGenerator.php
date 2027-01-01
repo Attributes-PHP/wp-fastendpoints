@@ -77,6 +77,7 @@ final class SpecGenerator
     {
         $schemas = new SchemaGenerator;
         $paths = [];
+        $secured = false;
 
         foreach ($this->endpoints($router) as $endpoint) {
             if ($endpoint === $exclude) {
@@ -86,14 +87,23 @@ final class SpecGenerator
             ['path' => $path, 'methods' => $methods] = $this->operation($endpoint, $schemas);
             foreach ($methods as $method => $operation) {
                 $paths[$path][$method] = $operation;
+                $secured = $secured || isset($operation['security']);
             }
+        }
+
+        $components = ['schemas' => $schemas->getComponents()];
+        if ($secured) {
+            // Application passwords authenticate over HTTP Basic
+            $components['securitySchemes'] = [
+                'basicAuth' => ['type' => 'http', 'scheme' => 'basic'],
+            ];
         }
 
         return [
             'openapi' => '3.1.0',
             'info' => ['title' => $this->title, 'version' => $this->version],
             'paths' => $paths,
-            'components' => ['schemas' => $schemas->getComponents()],
+            'components' => $components,
         ];
     }
 
@@ -124,6 +134,12 @@ final class SpecGenerator
     {
         [$path, $patterns] = $this->path($endpoint->getFullRoute());
         $operation = ['responses' => $this->responses($endpoint, $schemas)];
+
+        $capabilities = $endpoint->getCapabilities();
+        if ($capabilities !== []) {
+            $operation['security'] = [['basicAuth' => []]];
+            $operation['x-capabilities'] = $capabilities;
+        }
 
         $function = $this->reflect($endpoint->getHandler());
         if ($function !== null) {
