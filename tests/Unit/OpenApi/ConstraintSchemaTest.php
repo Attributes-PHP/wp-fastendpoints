@@ -107,6 +107,12 @@ class ConstraintFixture extends BaseModel
     #[Email]
     public string $email;
 
+    #[Email(domain: 'hotmail.com')]
+    public string $emailDomain;
+
+    #[Email(domain: ['hotmail.com', 'gmail.com'])]
+    public string $emailDomains;
+
     #[Url]
     public string $url;
 
@@ -272,6 +278,19 @@ test('format constraints map to OpenAPI formats', function () {
         ->toBe(['type' => 'string', 'format' => 'date-time'])
         ->and($properties['date'])
         ->toBe(['type' => 'string', 'format' => 'date']);
+})->group('openapi', 'schema', 'constraints');
+
+test('email with a domain restriction maps to a pattern', function () {
+    $properties = constraintProperties();
+
+    $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
+    $gmail = '[gG][mM][aA][iI][lL]\\.[cC][oO][mM]';
+    $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
+
+    expect($properties['emailDomain'])
+        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$'])
+        ->and($properties['emailDomains'])
+        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.'|'.$gmail.')$']);
 })->group('openapi', 'schema', 'constraints');
 
 test('prefix, suffix and membership constraints map to patterns and contains', function () {
