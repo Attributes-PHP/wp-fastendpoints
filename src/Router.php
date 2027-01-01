@@ -288,12 +288,12 @@ class Router implements RouterContract
 
         $namespace = $this->getNamespace();
         $restBase = $this->getRestBase();
+        $permissionHandlers = $this->getPermissionHandlers();
         foreach ($this->endpoints as $e) {
             if ($this->plugins !== null) {
                 $e->depends($this->plugins);
             }
 
-            $permissionHandlers = $this->getPermissionHandlers();
             if ($permissionHandlers) {
                 $e->setInheritPermissionHandlers($permissionHandlers);
             }

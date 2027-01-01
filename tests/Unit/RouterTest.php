@@ -209,6 +209,26 @@ test('Register endpoints', function () {
     expect(Helpers::getNonPublicClassProperty($router, 'registered'))->toBeTrue();
 })->group('router', 'registerEndpoints');
 
+test('Resolves permission handlers once when registering endpoints', function () {
+    Functions\when('register_rest_route')->justReturn(true);
+    $router = new class('custom-api', 'v3') extends Router {
+        public int $permissionHandlerResolutions = 0;
+
+        protected function getPermissionHandlers(): array
+        {
+            $this->permissionHandlerResolutions++;
+
+            return [];
+        }
+    };
+    $router->get('/one', '__return_true');
+    $router->get('/two', '__return_true');
+
+    $router->registerEndpoints();
+
+    expect($router->permissionHandlerResolutions)->toBe(1);
+})->group('router', 'registerEndpoints');
+
 test('Builds a cached dependency once per request', function () {
     $router = new Router('custom-api', 'v3');
     $router->registerEndpoints();
