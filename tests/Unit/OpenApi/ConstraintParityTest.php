@@ -7,11 +7,12 @@
  * evaluates the relevant OpenAPI keywords inline and asserts both sides
  * agree on every input.
  *
- * Constraints mapped to an OpenAPI format without a pattern (Uuid, Url, Ip,
- * standard DateTime formats, Email without a domain restriction) carry no
- * pattern to compare against, and constraints without an OpenAPI expression
- * (Odd, PrimeNumber, CreditCard, Iban, Isbn, Json) are left unmapped by the
- * generator: neither group is tested here.
+ * Constraints mapped to an OpenAPI format without a pattern (Uuid, Ip,
+ * standard DateTime formats, Email without a domain restriction, Url without
+ * protocol or domain restrictions) carry no pattern to compare against, and
+ * constraints without an OpenAPI expression (Odd, PrimeNumber, CreditCard,
+ * Iban, Isbn, Json) are left unmapped by the generator: neither group is
+ * tested here.
  *
  * @license MIT
  */
@@ -48,6 +49,7 @@ use Attributes\Strictify\Fields\Constraints\Size;
 use Attributes\Strictify\Fields\Constraints\Slug;
 use Attributes\Strictify\Fields\Constraints\StartsWith;
 use Attributes\Strictify\Fields\Constraints\Ulid;
+use Attributes\Strictify\Fields\Constraints\Url;
 use Attributes\Strictify\Fields\Constraints\Version;
 use Attributes\Strictify\Fields\Constraints\Xdigit;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
@@ -352,6 +354,62 @@ test('Email with multiple domains parity', function (string $input) {
     'user@GMAIL.COM',
     'user@yahoo.com',
     'user@sub.gmail.com',
+    '',
+])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with protocol parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(protocol: 'https')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with(['https://example.com', 'HTTPS://example.com', 'http://example.com', 'https://', 'ftp://x', ''])
+    ->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with domain parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(domain: 'example.com')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    'https://example.com',
+    'https://EXAMPLE.com',
+    'http://example.com/path?x=1#f',
+    'https://user@example.com:8080/path',
+    'https://example.com:',
+    'https://@example.com/',
+    'https://evil.com@example.com/',
+    'https://sub.example.com/',
+    'https://example.com.evil.com/',
+    'https://example.com@evil.com/',
+    'https://example.com:8@0/',
+    'not a url',
+    '',
+])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with protocol and domain parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(protocol: 'https', domain: 'example.com')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    'https://example.com',
+    'HTTPS://EXAMPLE.COM',
+    'https://example.com/path',
+    'http://example.com/',
+    'https://other.com/',
+    'https://',
     '',
 ])->group('openapi', 'schema', 'constraints', 'parity');
 

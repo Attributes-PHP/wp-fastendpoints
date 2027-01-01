@@ -457,14 +457,156 @@ test('Url maps to the uri format', function () {
         ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');
 
-test('Url with protocol and domain restrictions keeps the uri format', function () {
+test('Url with a protocol restriction maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Url(protocol: 'https')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $https = '[hH][tT][tT][pP][sS]';
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^('.$https.')://[^\s]+$']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['https://example.com', 'HTTPS://example.com', 'http://example.com', 'https://', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with a domain restriction maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Url(domain: 'example.com')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $example = '[eE][xX][aA][mM][pP][lL][eE]\\.[cC][oO][mM]';
+
+    expect($schema)->toBe([
+        'type' => 'string',
+        'pattern' => '^[A-Za-z][A-Za-z0-9+.-]*://([^/\s?#]*@)?('.$example.')(:[^/\s?#@]*)?([/?#][^\s]*)?$',
+    ]);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach ([
+        'https://example.com',
+        'https://EXAMPLE.com',
+        'http://example.com/path?x=1#f',
+        'https://user@example.com:8080/path',
+        'https://sub.example.com/',
+        'https://example.com.evil.com/',
+        'https://example.com@evil.com/',
+        'not a url',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with protocol and domain restrictions maps to a pattern', function () {
     $model = new class extends BaseModel {
         #[Url(protocol: 'https', domain: 'example.com')]
         public string $value;
     };
 
-    // The restrictions are enforced by the runtime validation but not
-    // expressed in the schema: the format alone accepts any scheme and host
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $https = '[hH][tT][tT][pP][sS]';
+    $example = '[eE][xX][aA][mM][pP][lL][eE]\\.[cC][oO][mM]';
+
+    expect($schema)->toBe([
+        'type' => 'string',
+        'pattern' => '^('.$https.')://([^/\s?#]*@)?('.$example.')(:[^/\s?#@]*)?([/?#][^\s]*)?$',
+    ]);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach ([
+        'https://example.com',
+        'HTTPS://EXAMPLE.COM',
+        'http://example.com/',
+        'https://other.com/',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with multiple protocols and domains maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Url(protocol: ['https', 'http'], domain: ['example.com', 'example.org'])]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $protocols = '[hH][tT][tT][pP][sS]|[hH][tT][tT][pP]';
+    $domains = '[eE][xX][aA][mM][pP][lL][eE]\\.[cC][oO][mM]|[eE][xX][aA][mM][pP][lL][eE]\\.[oO][rR][gG]';
+
+    expect($schema)->toBe([
+        'type' => 'string',
+        'pattern' => '^('.$protocols.')://([^/\s?#]*@)?('.$domains.')(:[^/\s?#@]*)?([/?#][^\s]*)?$',
+    ]);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['https://example.com', 'http://example.org', 'ftp://example.com', 'https://other.com/', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with a separator-suffixed protocol entry trims it like the runtime', function () {
+    $model = new class extends BaseModel {
+        #[Url(protocol: 'https://')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $https = '[hH][tT][tT][pP][sS]';
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^('.$https.')://[^\s]+$']);
+
+    foreach (['https://example.com', 'http://example.com', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with an empty domain entry drops it from the pattern', function () {
+    $model = new class extends BaseModel {
+        #[Url(domain: ['example.com', ''])]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $example = '[eE][xX][aA][mM][pP][lL][eE]\\.[cC][oO][mM]';
+
+    expect($schema)->toBe([
+        'type' => 'string',
+        'pattern' => '^[A-Za-z][A-Za-z0-9+.-]*://([^/\s?#]*@)?('.$example.')(:[^/\s?#@]*)?([/?#][^\s]*)?$',
+    ]);
+
+    foreach (['https://example.com', 'https://other.com/', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with only empty entries falls back to the uri format', function () {
+    $model = new class extends BaseModel {
+        #[Url(protocol: '', domain: [''])]
+        public string $value;
+    };
+
+    // Empty entries are malformed at runtime — they reject every input — so
+    // the generator drops them and falls back to the format
     expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');

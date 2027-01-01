@@ -78,11 +78,13 @@ use function lcfirst;
 use function preg_match;
 use function preg_replace;
 use function preg_replace_callback;
+use function str_ends_with;
 use function str_replace;
 use function strlen;
 use function strtolower;
 use function strtoupper;
 use function strtr;
+use function substr;
 use function ucwords;
 
 /**
@@ -173,7 +175,8 @@ final class SchemaGenerator
      * a standard OpenAPI format get it; the rest get a pattern or numeric
      * keywords hand-written from the constraint's validation semantics. Email
      * and Url keep their format until a constructor argument restricts them
-     * beyond what the format expresses — Email with a domain gets a pattern.
+     * beyond what the format expresses — Email with a domain and Url with a
+     * protocol or domain get a pattern.
      * Constraints without a faithful OpenAPI expression — Odd, PrimeNumber, the
      * checksummed identifiers (CreditCard, Iban, Isbn), Json, and DateTime's
      * timezone — are returned unchanged. Non-constraint attributes (Alias,
@@ -184,7 +187,7 @@ final class SchemaGenerator
         return match (true) {
             $instance instanceof Email => $this->emailSchema($instance, $schema),
             $instance instanceof Uuid => $schema + ['format' => 'uuid'],
-            $instance instanceof Url => $schema + ['format' => 'uri'],
+            $instance instanceof Url => $this->urlSchema($instance, $schema),
             $instance instanceof Ip => $this->ipSchema($instance, $schema),
             $instance instanceof DateTimeConstraint => $this->dateTimeSchema($instance, $schema),
             $instance instanceof Ulid => array_replace($schema, [
@@ -265,6 +268,76 @@ final class SchemaGenerator
         return array_replace($schema, [
             'pattern' => '^[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+@('.implode('|', $domains).')$',
         ]);
+    }
+
+    /**
+     * Url maps to the format when neither protocol nor domain is restricted.
+     * With a restriction the format alone would accept any scheme or host, so
+     * a pattern pins them to a case-insensitive alternation of the allowed
+     * values, matching the runtime's strcasecmp comparison. The pattern
+     * mirrors the runtime's parsing: the scheme is the part before "://", and
+     * the host is the authority (up to the first "/", "?" or "#") after the
+     * last "@" and before the first ":", so an optional userinfo and port are
+     * tolerated around the pinned host. Protocol entries lose the separators
+     * the runtime tolerates ("https", "https:" and "https://" all mean the
+     * same scheme). Empty entries are malformed at runtime and dropped; a
+     * part with none left is unrestricted, and when neither part restricts
+     * anything the format is the fallback. Entries that can never match at
+     * runtime (a protocol outside the scheme character class, a domain
+     * declared with a port) still pin the match itself, like Email's domains.
+     */
+    private function urlSchema(Url $url, array $schema): array
+    {
+        $protocols = $this->urlEntries($url->protocol, true);
+        $domains = $this->urlEntries($url->domain, false);
+
+        if ($protocols === null && $domains === null) {
+            return $schema + ['format' => 'uri'];
+        }
+
+        $scheme = $protocols === null
+            ? '[A-Za-z][A-Za-z0-9+.-]*'
+            : '('.implode('|', $protocols).')';
+
+        $rest = $domains === null
+            ? '[^\s]+$'
+            : '([^/\s?#]*@)?('.implode('|', $domains).')(:[^/\s?#@]*)?([/?#][^\s]*)?$';
+
+        return array_replace($schema, ['pattern' => '^'.$scheme.'://'.$rest]);
+    }
+
+    /**
+     * Normalizes a Url protocol or domain argument into the pattern's
+     * alternation entries: regex-quoted and case-insensitive, like the
+     * runtime's strcasecmp match. Returns null when the argument is null or
+     * holds no entry left after dropping the empty ones.
+     *
+     * @return array<string>|null
+     */
+    private function urlEntries(string|array|null $values, bool $trimSeparator): ?array
+    {
+        if ($values === null) {
+            return null;
+        }
+
+        $entries = [];
+        foreach ((array) $values as $value) {
+            if ($trimSeparator) {
+                if (str_ends_with($value, '://')) {
+                    $value = substr($value, 0, -3);
+                } elseif (str_ends_with($value, ':')) {
+                    $value = substr($value, 0, -1);
+                }
+            }
+
+            if ($value === '') {
+                continue;
+            }
+
+            $entries[] = $this->ci($this->quote($value));
+        }
+
+        return $entries === [] ? null : $entries;
     }
 
     /**
