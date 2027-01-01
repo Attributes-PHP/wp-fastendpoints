@@ -172,6 +172,9 @@ $router->get('documented', #[OpenApi(
     description: 'Longer description of the endpoint',
     tags: ['docs'],
     deprecated: true,
+    operationId: 'getDocumented',
+    responses: [422 => ['description' => 'Invalid data']],
+    extra: ['x-audience' => 'public'],
 )]
 function (): array {
     return [];
@@ -200,6 +203,19 @@ $router
     ->hasCap('edit_posts');
 
 // The specification endpoint itself
-$router->openapi('openapi.json', title: 'Test API', version: '1.2.3');
+$router->openapi(
+    'openapi.json',
+    title: 'Test API',
+    version: '1.2.3',
+    docs: new OpenApi(
+        info: ['contact' => ['name' => 'Support'], 'license' => ['name' => 'MIT']],
+        servers: [['url' => 'https://example.com/wp-json']],
+        tags: [['name' => 'posts', 'description' => 'Post operations']],
+        externalDocs: ['url' => 'https://example.com/docs'],
+        security: [['basicAuth' => []]],
+        jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
+        webhooks: ['newPost' => ['post' => ['responses' => ['200' => ['description' => 'OK']]]]],
+    ),
+);
 
 return $router;

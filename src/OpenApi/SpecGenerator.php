@@ -39,6 +39,7 @@ use WP_REST_Response;
 use function array_column;
 use function array_filter;
 use function array_key_exists;
+use function array_replace;
 use function array_values;
 use function count;
 use function defined;
@@ -73,8 +74,9 @@ final class SpecGenerator
      * Generates the OpenAPI specification of a router and its sub-routers
      *
      * @param  EndpointContract|null  $exclude  Endpoint left out of the specification, typically the one serving it.
+     * @param  OpenApi|null  $docs  Document-level fields, winning over the derived ones.
      */
-    public function generate(RouterContract $router, ?EndpointContract $exclude = null): array
+    public function generate(RouterContract $router, ?EndpointContract $exclude = null, ?OpenApi $docs = null): array
     {
         $schemas = new SchemaGenerator;
         $paths = [];
@@ -92,7 +94,11 @@ final class SpecGenerator
             }
         }
 
-        $components = ['schemas' => $schemas->getComponents()];
+        $components = [];
+        $modelSchemas = $schemas->getComponents();
+        if ($modelSchemas !== []) {
+            $components['schemas'] = $modelSchemas;
+        }
         if ($secured) {
             $components['securitySchemes'] = [
                 'basicAuth' => [
@@ -115,12 +121,56 @@ final class SpecGenerator
             ];
         }
 
-        return [
+        $spec = [
             'openapi' => '3.1.0',
             'info' => ['title' => $this->title, 'version' => $this->version],
-            'paths' => $paths,
-            'components' => $components,
+            // OpenAPI maps must encode as JSON objects, and an empty PHP array
+            // encodes as a JSON array, so the required paths map is cast when
+            // empty: filters must replace it rather than write into it
+            'paths' => $paths === [] ? (object) [] : $paths,
         ];
+        if ($components !== []) {
+            $spec['components'] = $components;
+        }
+
+        if ($docs !== null) {
+            $spec = $this->document($spec, $docs);
+        }
+
+        return $spec;
+    }
+
+    /**
+     * Applies the document-level fields of the OpenApi instance given to
+     * Router::openapi(docs:). Declared fields win over the derived ones:
+     * info merges over the derived title and version, and every other field
+     * replaces its top-level key.
+     */
+    private function document(array $spec, OpenApi $docs): array
+    {
+        if ($docs->info !== []) {
+            $spec['info'] = array_replace($spec['info'], $docs->info);
+        }
+        if ($docs->jsonSchemaDialect !== null) {
+            $spec['jsonSchemaDialect'] = $docs->jsonSchemaDialect;
+        }
+        if ($docs->servers !== []) {
+            $spec['servers'] = $docs->servers;
+        }
+        if ($docs->tags !== []) {
+            $spec['tags'] = $docs->tags;
+        }
+        if ($docs->externalDocs !== []) {
+            $spec['externalDocs'] = $docs->externalDocs;
+        }
+        if ($docs->security !== []) {
+            $spec['security'] = $docs->security;
+        }
+        if ($docs->webhooks !== []) {
+            $spec['webhooks'] = $docs->webhooks;
+        }
+
+        return $spec;
     }
 
     /**
@@ -176,6 +226,19 @@ final class SpecGenerator
                 if ($docs->deprecated) {
                     $operation['deprecated'] = true;
                 }
+                if ($docs->operationId !== null) {
+                    $operation['operationId'] = $docs->operationId;
+                }
+                if ($docs->servers !== []) {
+                    $operation['servers'] = $docs->servers;
+                }
+                if ($docs->security !== []) {
+                    // Declared security replaces the one derived from hasCap()
+                    $operation['security'] = $docs->security;
+                }
+                if ($docs->externalDocs !== []) {
+                    $operation['externalDocs'] = $docs->externalDocs;
+                }
             }
 
             ['parameters' => $parameters, 'requestBody' => $requestBody] = $this->inputs(
@@ -189,6 +252,26 @@ final class SpecGenerator
             }
             if ($requestBody !== null) {
                 $operation['requestBody'] = $requestBody;
+            }
+
+            // Any required input can fail validation at runtime, which the
+            // framework answers with a 422 error response
+            $hasRequired = (bool) ($requestBody['required'] ?? false);
+            foreach ($parameters as $parameter) {
+                $hasRequired = $hasRequired || (bool) ($parameter['required'] ?? false);
+            }
+            if ($hasRequired) {
+                $operation['responses']['422'] = ['description' => 'Invalid data'];
+            }
+
+            if ($docs !== null) {
+                // Responses merge per status code, so an error response can be
+                // declared without losing the derived ones
+                foreach ($docs->responses as $status => $response) {
+                    $operation['responses'][(string) $status] = $response;
+                }
+                // Extra keys win over everything derived above, so they merge last
+                $operation = array_replace($operation, $docs->extra);
             }
         }
 

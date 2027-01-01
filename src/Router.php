@@ -15,6 +15,7 @@ namespace Attributes\Wp\FastEndpoints;
 use Attributes\Strictify\Depends;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Endpoint as EndpointContract;
 use Attributes\Wp\FastEndpoints\Contracts\Http\Router as RouterContract;
+use Attributes\Wp\FastEndpoints\OpenApi\OpenApi;
 use Attributes\Wp\FastEndpoints\OpenApi\SpecGenerator;
 
 use function add_action;
@@ -398,19 +399,28 @@ class Router implements RouterContract
      * given to Endpoint::returns() describe the output, and the #[OpenApi]
      * attribute documents the rest.
      *
+     * The generated specification passes through the 'fastendpoints_openapi_spec'
+     * filter, which receives the specification array and this router, so it can
+     * be complemented or overridden.
+     *
      * @param  string  $route  Route of the specification endpoint, relative to the router base.
      * @param  string|null  $title  Title of the specification. Defaults to the site name.
      * @param  string|null  $version  Version of the specification. Default value: '1.0.0'.
+     * @param  OpenApi|null  $docs  Document-level fields (info, servers, tags, externalDocs,
+     *                              security, jsonSchemaDialect, webhooks), winning over the derived ones.
      */
     public function openapi(
         string $route = 'openapi.json',
         ?string $title = null,
         ?string $version = null,
+        ?OpenApi $docs = null,
     ): EndpointContract {
         $specEndpoint = null;
-        $specEndpoint = $this->get($route, function () use (&$specEndpoint, $title, $version): array {
-            return (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
-                ->generate($this, $specEndpoint);
+        $specEndpoint = $this->get($route, function () use (&$specEndpoint, $title, $version, $docs): array {
+            $spec = (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
+                ->generate($this, $specEndpoint, $docs);
+
+            return apply_filters('fastendpoints_openapi_spec', $spec, $this);
         });
 
         return $specEndpoint;

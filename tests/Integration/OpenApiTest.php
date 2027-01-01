@@ -12,11 +12,14 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Integration;
 
+use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use WP_REST_Request;
 use WP_REST_Server;
 
+use function add_filter;
 use function defined;
+use function remove_filter;
 
 /*
  * We need to provide the base test class to every integration test.
@@ -56,15 +59,63 @@ test('Spec meta and info', function () {
         ->and($this->spec['openapi'])
         ->toBe('3.1.0')
         ->and($this->spec['info'])
-        ->toBe(['title' => 'Test API', 'version' => '1.2.3'])
+        ->toBe([
+            'title' => 'Test API',
+            'version' => '1.2.3',
+            'contact' => ['name' => 'Support'],
+            'license' => ['name' => 'MIT'],
+        ])
         ->and($this->spec['paths'])
         ->toBeArray()
         ->and($this->spec['components']['schemas'])
         ->toBeArray();
 })->group('openapi');
 
+test('openapi(docs:) declares the document-level fields', function () {
+    expect($this->spec['servers'])
+        ->toBe([['url' => 'https://example.com/wp-json']])
+        ->and($this->spec['tags'])
+        ->toBe([['name' => 'posts', 'description' => 'Post operations']])
+        ->and($this->spec['externalDocs'])
+        ->toBe(['url' => 'https://example.com/docs'])
+        ->and($this->spec['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($this->spec['jsonSchemaDialect'])
+        ->toBe('https://spec.openapis.org/oas/3.1/dialect/base')
+        ->and($this->spec['webhooks'])
+        ->toBe(['newPost' => ['post' => ['responses' => ['200' => ['description' => 'OK']]]]]);
+})->group('openapi');
+
 test('Spec endpoint excludes itself', function () {
     expect($this->spec['paths'])->not->toHaveKey('/openapi/v1/openapi.json');
+})->group('openapi');
+
+test('The fastendpoints_openapi_spec filter complements and overrides the served spec', function () {
+    $receivedRouter = null;
+    $callback = function (array $spec, $router) use (&$receivedRouter): array {
+        $receivedRouter = $router;
+        $spec['info']['termsOfService'] = 'https://example.com/terms';
+        $spec['paths']['/openapi/v1/scalars']['get']['summary'] = 'Overridden summary';
+
+        return $spec;
+    };
+    add_filter('fastendpoints_openapi_spec', $callback, 10, 2);
+
+    $spec = $this->server->dispatch(new WP_REST_Request('GET', '/openapi/v1/openapi.json'))->get_data();
+
+    remove_filter('fastendpoints_openapi_spec', $callback);
+
+    expect($receivedRouter)
+        ->toBeInstanceOf(Router::class)
+        ->and($spec['info']['termsOfService'])
+        ->toBe('https://example.com/terms')
+        // The filter receives the spec after the openapi(docs:) fields were applied
+        ->and($spec['info']['license'])
+        ->toBe(['name' => 'MIT'])
+        ->and($spec['paths']['/openapi/v1/scalars']['get']['summary'])
+        ->toBe('Overridden summary')
+        ->and($spec['paths']['/openapi/v1/scalars']['get']['parameters'][0])
+        ->toBe(['name' => 'anInt', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']]);
 })->group('openapi');
 
 test('Scalar type-hints: int, float, string, bool, array', function () {
@@ -275,6 +326,19 @@ test('OpenApi attribute documents summary, description, tags and deprecated', fu
         ->toBe(['docs'])
         ->and($operation['deprecated'])
         ->toBeTrue();
+})->group('openapi');
+
+test('OpenApi attribute adds operationId, error responses and extra keys', function () {
+    $operation = $this->spec['paths']['/openapi/v1/documented']['get'];
+
+    expect($operation['operationId'])
+        ->toBe('getDocumented')
+        ->and($operation['responses']['422'])
+        ->toBe(['description' => 'Invalid data'])
+        ->and($operation['responses']['200'])
+        ->toBe(['description' => 'Successful response'])
+        ->and($operation['x-audience'])
+        ->toBe('public');
 })->group('openapi');
 
 test('Route regex patterns become path templates', function () {

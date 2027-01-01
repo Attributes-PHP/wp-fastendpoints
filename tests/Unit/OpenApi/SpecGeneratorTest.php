@@ -29,10 +29,12 @@ use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use WP_REST_Request;
 
 use function defined;
+use function json_encode;
 
 beforeEach(function () {
     Depends::cacheScope(per: 'run');
@@ -90,6 +92,7 @@ test('Operation derives path, parameters, docs and responses from the endpoint',
                         'application/json' => ['schema' => ['$ref' => '#/components/schemas/Post']],
                     ],
                 ],
+                '422' => ['description' => 'Invalid data'],
             ],
             'summary' => 'Fetch a post',
             'tags' => ['posts'],
@@ -226,6 +229,75 @@ test('Specifications include sub-routers and exclude the endpoint serving them',
         ->toHaveKeys(['/my-api/v1/ping', '/my-api/v1/posts/{ID}'])
         ->and($spec['paths'])
         ->not->toHaveKey('/my-api/v1/openapi.json');
+})->group('openapi', 'spec');
+
+test('The served spec passes through the fastendpoints_openapi_spec filter', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', fn (): array => ['pong' => true]);
+    $specEndpoint = $router->openapi('openapi.json', title: 'Test API', version: '2.0.0');
+    $router->registerEndpoints();
+
+    $receivedRouter = null;
+    Filters\expectApplied('fastendpoints_openapi_spec')
+        ->once()
+        ->andReturnUsing(function (array $spec, Router $filteredRouter) use (&$receivedRouter): array {
+            $receivedRouter = $filteredRouter;
+            $spec['info']['contact'] = ['name' => 'Support'];
+            $spec['paths']['/my-api/v1/ping']['get']['summary'] = 'Overridden summary';
+
+            return $spec;
+        });
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    expect($receivedRouter)
+        ->toBe($router)
+        ->and($spec['info'])
+        ->toBe(['title' => 'Test API', 'version' => '2.0.0', 'contact' => ['name' => 'Support']])
+        ->and($spec['paths']['/my-api/v1/ping']['get']['summary'])
+        ->toBe('Overridden summary');
+})->group('openapi', 'spec');
+
+test('OpenApi attribute adds operationId and extra keys', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('posts/(?P<ID>[\d]+)', #[OpenApi(
+        operationId: 'getPost',
+        extra: ['x-audience' => 'public'],
+    )]
+    function (int $ID): array {
+        return [];
+    })->returns(Post::class);
+    $router->registerEndpoints();
+
+    $operation = (new SpecGenerator('Test API', '1.0.0'))->generate($router)['paths']['/my-api/v1/posts/{ID}']['get'];
+
+    expect($operation['operationId'])
+        ->toBe('getPost')
+        ->and($operation['responses']['422'])
+        ->toBe(['description' => 'Invalid data'])
+        ->and($operation['responses']['200']['content']['application/json']['schema'])
+        ->toBe(['$ref' => '#/components/schemas/Post'])
+        ->and($operation['x-audience'])
+        ->toBe('public');
+})->group('openapi', 'spec');
+
+test('OpenApi attribute responses and extra override the derived operation', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', #[OpenApi(
+        responses: ['200' => ['description' => 'Custom success']],
+        extra: ['parameters' => [['name' => 'token', 'in' => 'header', 'schema' => ['type' => 'string']]]],
+    )]
+    function (#[Query] string $search = ''): array {
+        return [];
+    });
+    $router->registerEndpoints();
+
+    $operation = (new SpecGenerator('Test API', '1.0.0'))->generate($router)['paths']['/my-api/v1/ping']['get'];
+
+    expect($operation['responses'])
+        ->toBe(['200' => ['description' => 'Custom success']])
+        ->and($operation['parameters'])
+        ->toBe([['name' => 'token', 'in' => 'header', 'schema' => ['type' => 'string']]]);
 })->group('openapi', 'spec');
 
 test('Depends parameters document the request inputs of their definition factories', function () {
@@ -421,14 +493,123 @@ test('hasCap documents cookie nonce and Application Password authentication', fu
         ]);
 })->group('openapi', 'spec');
 
-test('Specifications without capabilities declare no security schemes', function () {
+test('Specifications without security or models declare no components', function () {
     $router = new Router('my-api', 'v1');
     $router->get('public', fn (): array => []);
     $router->registerEndpoints();
 
     $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
 
-    expect($spec['components'])
-        ->not->toHaveKey('securitySchemes')->and($spec['paths']['/my-api/v1/public']['get'])
+    expect($spec)
+        ->not->toHaveKey('components')->and($spec['paths']['/my-api/v1/public']['get'])
         ->not->toHaveKey('security');
+})->group('openapi', 'spec');
+
+test('Secured specifications without models declare only the security schemes', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('private', fn (): array => [])->hasCap('edit_posts');
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['components'])
+        ->toHaveKey('securitySchemes')
+        ->and($spec['components'])
+        ->not->toHaveKey('schemas');
+})->group('openapi', 'spec');
+
+test('A router without endpoints serves an empty paths object', function () {
+    $router = new Router('my-api', 'v1');
+    $specEndpoint = $router->openapi('openapi.json', title: 'Test API', version: '2.0.0');
+    $router->registerEndpoints();
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    // OpenAPI requires paths to be a map, so it must encode as an object, not []
+    expect(json_encode($spec['paths']))->toBe('{}');
+})->group('openapi', 'spec');
+
+test('openapi(docs:) declares the document-level fields', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', fn (): array => ['pong' => true]);
+    $specEndpoint = $router->openapi(
+        'openapi.json',
+        title: 'Test API',
+        version: '2.0.0',
+        docs: new OpenApi(
+            info: ['contact' => ['name' => 'Support'], 'license' => ['name' => 'MIT']],
+            servers: [['url' => 'https://example.com/wp-json']],
+            tags: [['name' => 'posts', 'description' => 'Post operations']],
+            externalDocs: ['url' => 'https://example.com/docs'],
+            security: [['basicAuth' => []]],
+            jsonSchemaDialect: 'https://spec.openapis.org/oas/3.1/dialect/base',
+            webhooks: ['newPost' => ['post' => ['responses' => ['200' => ['description' => 'OK']]]]],
+        ),
+    );
+    $router->registerEndpoints();
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    expect($spec['info'])
+        ->toBe([
+            'title' => 'Test API',
+            'version' => '2.0.0',
+            'contact' => ['name' => 'Support'],
+            'license' => ['name' => 'MIT'],
+        ])
+        ->and($spec['servers'])
+        ->toBe([['url' => 'https://example.com/wp-json']])
+        ->and($spec['tags'])
+        ->toBe([['name' => 'posts', 'description' => 'Post operations']])
+        ->and($spec['externalDocs'])
+        ->toBe(['url' => 'https://example.com/docs'])
+        ->and($spec['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($spec['jsonSchemaDialect'])
+        ->toBe('https://spec.openapis.org/oas/3.1/dialect/base')
+        ->and($spec['webhooks'])
+        ->toBe(['newPost' => ['post' => ['responses' => ['200' => ['description' => 'OK']]]]]);
+})->group('openapi', 'spec');
+
+test('Document info merges over the derived title and version', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', fn (): array => ['pong' => true]);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate(
+        $router,
+        docs: new OpenApi(info: ['title' => 'Custom API', 'termsOfService' => 'https://example.com/terms']),
+    );
+
+    expect($spec['info'])->toBe([
+        'title' => 'Custom API',
+        'version' => '1.0.0',
+        'termsOfService' => 'https://example.com/terms',
+    ]);
+})->group('openapi', 'spec');
+
+test('Handler attributes declare operation servers, security and externalDocs', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('private', #[OpenApi(
+        servers: [['url' => 'https://example.com']],
+        security: [['basicAuth' => []]],
+        externalDocs: ['url' => 'https://example.com/docs'],
+    )]
+    function (): array {
+        return [];
+    })->hasCap('edit_posts');
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+    $operation = $spec['paths']['/my-api/v1/private']['get'];
+
+    expect($operation['servers'])
+        ->toBe([['url' => 'https://example.com']])
+        ->and($operation['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($operation['externalDocs'])
+        ->toBe(['url' => 'https://example.com/docs'])
+        // Declared security still marks the document as secured
+        ->and($spec['components'])
+        ->toHaveKey('securitySchemes');
 })->group('openapi', 'spec');
