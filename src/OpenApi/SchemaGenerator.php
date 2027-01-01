@@ -172,23 +172,24 @@ final class SchemaGenerator
     }
 
     /**
-     * Maps a strictify constraint onto the schema being built. Constraints with
-     * a standard OpenAPI format get it (Uuid); the rest get a pattern or
-     * numeric keywords hand-written from the constraint's validation
-     * semantics. Ip always gets a pattern — no format covers both families —
-     * adjusted to the declared version; Email and Url keep their format until
-     * a constructor argument restricts them beyond what the format expresses
-     * (Email with a domain, Url with a protocol or domain).
-     * Constraints without a faithful OpenAPI expression — Odd, PrimeNumber, the
-     * checksummed identifiers (CreditCard, Iban, Isbn), Json, and DateTime's
-     * timezone — are returned unchanged. Non-constraint attributes (Alias,
-     * NoSerialize, ...) also pass through untouched.
+     * Maps a strictify constraint onto the schema being built. Patterns carry
+     * the validation, hand-written from the constraint's runtime semantics,
+     * because most OpenAPI tools treat formats as annotations only. Formats
+     * stay alongside the pattern where they are accurate (Uuid, Email and Url
+     * without restrictions); once a constructor argument restricts Email or
+     * Url beyond what the format expresses, the pattern takes over alone. Ip
+     * always maps to a pattern — no format covers both families — adjusted to
+     * the declared version. Constraints without a faithful OpenAPI expression
+     * — Odd, PrimeNumber, the checksummed identifiers (CreditCard, Iban,
+     * Isbn), Json, and DateTime's timezone — are returned unchanged.
+     * Non-constraint attributes (Alias, NoSerialize, ...) also pass through
+     * untouched.
      */
     private function constraintSchema(object $instance, array $schema): array
     {
         return match (true) {
             $instance instanceof Email => $this->emailSchema($instance, $schema),
-            $instance instanceof Uuid => $schema + ['format' => 'uuid'],
+            $instance instanceof Uuid => $this->uuidSchema($schema),
             $instance instanceof Url => $this->urlSchema($instance, $schema),
             $instance instanceof Ip => $this->ipSchema($instance, $schema),
             $instance instanceof DateTimeConstraint => $this->dateTimeSchema($instance, $schema),
@@ -239,20 +240,37 @@ final class SchemaGenerator
     }
 
     /**
-     * Email maps to the format when no domain is restricted. With a domain
-     * restriction the format alone would accept any provider, so a pattern
-     * pins the local part (the same character class as the constraint's own
-     * pattern) to a case-insensitive alternation of the allowed domains,
-     * matching the runtime's strcasecmp comparison. Empty domain entries are
-     * malformed at runtime and dropped; when none remain the format is the
-     * fallback. Calendar-style concerns don't apply here, but domains without
+     * Uuid maps to the format plus a pattern of the runtime's exact shape:
+     * 36 characters, dashes at fixed positions, hex digits elsewhere
+     */
+    private function uuidSchema(array $schema): array
+    {
+        $pattern = '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$';
+
+        return $schema + ['format' => 'uuid', 'pattern' => $pattern];
+    }
+
+    /**
+     * Email maps to the format plus a pattern of the runtime's own shape
+     * when no domain is restricted: the local part and the domain labels
+     * mirror the constraint's pattern, and the final label must be at least
+     * two characters — the runtime's TLD rule. With a domain restriction the
+     * format alone would accept any provider, so the pattern pins the local
+     * part to a case-insensitive alternation of the allowed domains instead,
+     * matching the runtime's strcasecmp comparison, and the format gives way
+     * to it. Empty domain entries are malformed at runtime and dropped; when
+     * none remain the unrestricted mapping is the fallback. Domains without
      * a dot or with a one-letter TLD can never validate at runtime — the
-     * pattern stays faithful to the domain match itself.
+     * restricted pattern stays faithful to the domain match itself.
      */
     private function emailSchema(Email $email, array $schema): array
     {
+        $local = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
+        $label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
+        $any = '^'.$local.'@'.$label.'(?:\.'.$label.')*\.[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$';
+
         if ($email->domain === null) {
-            return $schema + ['format' => 'email'];
+            return $schema + ['format' => 'email', 'pattern' => $any];
         }
 
         $domains = [];
@@ -264,19 +282,20 @@ final class SchemaGenerator
         }
 
         if ($domains === []) {
-            return $schema + ['format' => 'email'];
+            return $schema + ['format' => 'email', 'pattern' => $any];
         }
 
         return array_replace($schema, [
-            'pattern' => '^[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+@('.implode('|', $domains).')$',
+            'pattern' => '^'.$local.'@('.implode('|', $domains).')$',
         ]);
     }
 
     /**
-     * Url maps to the format when neither protocol nor domain is restricted.
-     * With a restriction the format alone would accept any scheme or host, so
-     * a pattern pins them to a case-insensitive alternation of the allowed
-     * values, matching the runtime's strcasecmp comparison. The pattern
+     * Url maps to the format plus the runtime's base pattern when neither
+     * protocol nor domain is restricted. With a restriction the format alone
+     * would accept any scheme or host, so a pattern pins them to a
+     * case-insensitive alternation of the allowed values, matching the
+     * runtime's strcasecmp comparison. The pattern
      * mirrors the runtime's parsing: the scheme is the part before "://", and
      * the host is the authority (up to the first "/", "?" or "#") after the
      * last "@" and before the first ":", so an optional userinfo and port are
@@ -284,18 +303,15 @@ final class SchemaGenerator
      * the runtime tolerates ("https", "https:" and "https://" all mean the
      * same scheme). Empty entries are malformed at runtime and dropped; a
      * part with none left is unrestricted, and when neither part restricts
-     * anything the format is the fallback. Entries that can never match at
-     * runtime (a protocol outside the scheme character class, a domain
-     * declared with a port) still pin the match itself, like Email's domains.
+     * anything the unrestricted mapping is the fallback. Entries that can
+     * never match at runtime (a protocol outside the scheme character class,
+     * a domain declared with a port) still pin the match itself, like Email's
+     * domains.
      */
     private function urlSchema(Url $url, array $schema): array
     {
         $protocols = $this->urlEntries($url->protocol, true);
         $domains = $this->urlEntries($url->domain, false);
-
-        if ($protocols === null && $domains === null) {
-            return $schema + ['format' => 'uri'];
-        }
 
         $scheme = $protocols === null
             ? '[A-Za-z][A-Za-z0-9+.-]*'
@@ -305,7 +321,14 @@ final class SchemaGenerator
             ? '[^\s]+$'
             : '([^/\s?#]*@)?('.implode('|', $domains).')(:[^/\s?#@]*)?([/?#][^\s]*)?$';
 
-        return array_replace($schema, ['pattern' => '^'.$scheme.'://'.$rest]);
+        $pattern = '^'.$scheme.'://'.$rest;
+
+        if ($protocols === null && $domains === null) {
+            // The format stays as the annotation; the pattern validates
+            return $schema + ['format' => 'uri', 'pattern' => $pattern];
+        }
+
+        return array_replace($schema, ['pattern' => $pattern]);
     }
 
     /**
