@@ -93,7 +93,11 @@ final class SpecGenerator
             }
         }
 
-        $components = ['schemas' => $schemas->getComponents()];
+        $components = [];
+        $modelSchemas = $schemas->getComponents();
+        if ($modelSchemas !== []) {
+            $components['schemas'] = $modelSchemas;
+        }
         if ($secured) {
             $components['securitySchemes'] = [
                 'basicAuth' => [
@@ -116,12 +120,19 @@ final class SpecGenerator
             ];
         }
 
-        return [
+        $spec = [
             'openapi' => '3.1.0',
             'info' => ['title' => $this->title, 'version' => $this->version],
-            'paths' => $paths,
-            'components' => $components,
+            // OpenAPI maps must encode as JSON objects, and an empty PHP array
+            // encodes as a JSON array, so the required paths map is cast when
+            // empty: filters must replace it rather than write into it
+            'paths' => $paths === [] ? (object) [] : $paths,
         ];
+        if ($components !== []) {
+            $spec['components'] = $components;
+        }
+
+        return $spec;
     }
 
     /**

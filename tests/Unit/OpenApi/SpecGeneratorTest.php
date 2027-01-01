@@ -34,6 +34,7 @@ use Brain\Monkey\Functions;
 use WP_REST_Request;
 
 use function defined;
+use function json_encode;
 
 beforeEach(function () {
     Depends::cacheScope(per: 'run');
@@ -492,14 +493,38 @@ test('hasCap documents cookie nonce and Application Password authentication', fu
         ]);
 })->group('openapi', 'spec');
 
-test('Specifications without capabilities declare no security schemes', function () {
+test('Specifications without security or models declare no components', function () {
     $router = new Router('my-api', 'v1');
     $router->get('public', fn (): array => []);
     $router->registerEndpoints();
 
     $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
 
-    expect($spec['components'])
-        ->not->toHaveKey('securitySchemes')->and($spec['paths']['/my-api/v1/public']['get'])
+    expect($spec)
+        ->not->toHaveKey('components')->and($spec['paths']['/my-api/v1/public']['get'])
         ->not->toHaveKey('security');
+})->group('openapi', 'spec');
+
+test('Secured specifications without models declare only the security schemes', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('private', fn (): array => [])->hasCap('edit_posts');
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['components'])
+        ->toHaveKey('securitySchemes')
+        ->and($spec['components'])
+        ->not->toHaveKey('schemas');
+})->group('openapi', 'spec');
+
+test('A router without endpoints serves an empty paths object', function () {
+    $router = new Router('my-api', 'v1');
+    $specEndpoint = $router->openapi('openapi.json', title: 'Test API', version: '2.0.0');
+    $router->registerEndpoints();
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    // OpenAPI requires paths to be a map, so it must encode as an object, not []
+    expect(json_encode($spec['paths']))->toBe('{}');
 })->group('openapi', 'spec');

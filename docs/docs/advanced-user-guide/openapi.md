@@ -106,6 +106,14 @@ add_filter('fastendpoints_openapi_spec', function (array $spec, Router $router):
 Pass `2` as the accepted arguments so the callback receives the router too, and use it to target a specific router
 when several serve specifications.
 
+The filter receives the whole document, so every field of the OpenAPI 3.1 specification is reachable through it:
+top-level `info` fields beyond title and version (`summary`, `description`, `termsOfService`, `contact`, `license`),
+`jsonSchemaDialect`, `servers`, `security`, `tags`, `externalDocs`, `webhooks`, path-item fields, and every
+`components` section (`schemas`, `responses`, `parameters`, `examples`, `requestBodies`, `headers`,
+`securitySchemes`, `links`, `callbacks`, `pathItems`). At the operation level, the
+[`#[OpenApi]` attribute](#document-what-the-code-cannot-say) covers every operation field through its typed
+parameters and `extra`.
+
 ## Limitations
 
 - Only the routes of the router you call `openapi()` on, and its sub-routers, are described. Discovering every
@@ -113,3 +121,4 @@ when several serve specifications.
 - The specification is generated on each request; no caching is applied.
 - `#[Any]` is documented as a query parameter, since OpenAPI has no "any" location.
 - Permission callbacks registered through `permission()` cannot be derived and are left out of the specification.
+- Only OpenAPI 3.1 output is generated; schemas use 3.1 keywords, such as type arrays, that 3.0 does not understand.
