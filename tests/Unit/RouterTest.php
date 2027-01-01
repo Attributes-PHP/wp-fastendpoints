@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Holds tests for the ResponseMiddleware class.
+ * Holds tests for the Router class.
  *
  * @since 0.9.0
  *

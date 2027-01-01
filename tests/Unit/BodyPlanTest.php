@@ -1,5 +1,11 @@
 <?php
 
+/**
+ * Holds tests for the body plan resolution of the Endpoint class.
+ *
+ * @license MIT
+ */
+
 declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Unit\Schemas;

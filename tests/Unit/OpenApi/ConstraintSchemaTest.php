@@ -3,7 +3,8 @@
 /**
  * Holds tests for the constraint mappings of the SchemaGenerator class: every
  * strictify constraint with a faithful OpenAPI expression, and the ones left
- * unmapped because OpenAPI cannot express them.
+ * unmapped because OpenAPI cannot express them. Each test declares its own
+ * inline model carrying only the constraints it verifies.
  *
  * @license MIT
  */
@@ -45,6 +46,7 @@ use Attributes\Strictify\Fields\Constraints\Version;
 use Attributes\Strictify\Fields\Constraints\Xdigit;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
 use Brain\Monkey;
+use ReflectionProperty;
 
 beforeEach(function () {
     Monkey\setUp();
@@ -54,329 +56,532 @@ afterEach(function () {
     Monkey\tearDown();
 });
 
-class ConstraintFixture extends BaseModel
-{
-    #[Alnum]
-    public string $alnum;
-
-    #[Alnum(extra: '_-')]
-    public string $alnumExtra;
-
-    #[Alpha]
-    public string $alpha;
-
-    #[Alpha(extra: ' ')]
-    public string $alphaExtra;
-
-    #[AlphaDash]
-    public string $alphaDash;
-
-    #[Ascii]
-    public string $ascii;
-
-    #[Base64]
-    public string $base64;
-
-    #[Digit]
-    public string $digit;
-
-    #[Xdigit]
-    public string $xdigit;
-
-    #[Slug]
-    public string $slug;
-
-    #[HexRgbColor]
-    public string $hexColor;
-
-    #[Domain]
-    public string $domain;
-
-    #[MacAddress]
-    public string $mac;
-
-    #[Version]
-    public string $version;
-
-    #[Ulid]
-    public string $ulid;
-
-    #[Uuid]
-    public string $uuid;
-
-    #[Email]
-    public string $email;
-
-    #[Email(domain: 'hotmail.com')]
-    public string $emailDomain;
-
-    #[Email(domain: ['hotmail.com', 'gmail.com'])]
-    public string $emailDomains;
-
-    #[Url]
-    public string $url;
-
-    #[Ip]
-    public string $ip;
-
-    #[Ip('v4')]
-    public string $ipv4;
-
-    #[Ip('v6')]
-    public string $ipv6;
-
-    #[DateTime]
-    public string $dateTime;
-
-    #[DateTime(format: 'Y-m-d')]
-    public string $date;
-
-    #[DateTime(format: 'd/m/Y')]
-    public string $dateCustom;
-
-    #[DateTime(format: 'd/m/Y H:i')]
-    public string $dateTimeCustom;
-
-    #[DateTime(format: 'h:i A')]
-    public string $time12;
-
-    #[DateTime(format: 'Y-m-d\TH:i:s.uP')]
-    public string $dateTimeMicro;
-
-    #[DateTime(format: 'D, d M Y')]
-    public string $dateTextual;
-
-    #[DateTime(format: 'd/m/Y H:i:s e')]
-    public string $dateTimeZone;
-
-    #[DateTime(format: 'c')]
-    public string $dateComposite;
-
-    #[StartsWith('https://', 'http://')]
-    public string $startsWith;
-
-    #[EndsWith('.png', '.jpg')]
-    public string $endsWith;
-
-    #[Contains('foo', 'bar')]
-    public string $contains;
-
-    #[ContainsAny('foo', 'bar')]
-    public string $containsAny;
-
-    #[Contains('x')]
-    public array $containsArray;
-
-    #[ContainsAny('x', 'y')]
-    public array $containsAnyArray;
-
-    #[Size(2, 5)]
-    public string $sizeString;
-
-    #[Size(1, 3)]
-    public array $sizeArray;
-
-    #[Even]
-    public int $even;
-
-    #[Odd]
-    public int $odd;
-
-    #[PrimeNumber]
-    public int $prime;
-
-    #[CreditCard]
-    public string $creditCard;
-
-    #[Iban]
-    public string $iban;
-
-    #[Isbn]
-    public string $isbn;
-
-    #[Json]
-    public string $json;
-}
-
 mutates(SchemaGenerator::class);
 
-function constraintProperties(): array
+/**
+ * Returns the generated OpenAPI schema for a single property of an inline
+ * model, so the attribute under test is declared right next to the assertion.
+ */
+function schemaFor(object $model, string $property): array
 {
-    $generator = new SchemaGenerator;
-    $generator->forModel(ConstraintFixture::class);
+    $reflection = new ReflectionProperty($model, $property);
 
-    return $generator->getComponents()['ConstraintFixture']['properties'];
+    return (new SchemaGenerator)->forType($reflection->getType(), $reflection->getAttributes());
 }
 
-test('string constraints map to their patterns', function () {
-    $properties = constraintProperties();
+test('Alnum maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Alnum]
+        public string $value;
+    };
 
-    expect($properties['alnum'])
-        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9]*$'])
-        ->and($properties['alnumExtra'])
-        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9_\-]*$'])
-        ->and($properties['alpha'])
-        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z]*$'])
-        ->and($properties['alphaExtra'])
-        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z ]*$'])
-        ->and($properties['alphaDash'])
-        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9_-]*$'])
-        ->and($properties['ascii'])
-        ->toBe(['type' => 'string', 'pattern' => '^[\x00-\x7F]*$'])
-        ->and($properties['base64'])
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Alnum with extra characters maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Alnum(extra: '_-')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9_\-]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Alpha maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Alpha]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Alpha with extra characters maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Alpha(extra: ' ')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z ]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('AlphaDash maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[AlphaDash]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9_-]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Ascii maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Ascii]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[\x00-\x7F]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Base64 maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Base64]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'string',
             'pattern' => '^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$',
-        ])
-        ->and($properties['digit'])
-        ->toBe(['type' => 'string', 'pattern' => '^[0-9]+$'])
-        ->and($properties['xdigit'])
-        ->toBe(['type' => 'string', 'pattern' => '^[0-9A-Fa-f]+$'])
-        ->and($properties['slug'])
-        ->toBe(['type' => 'string', 'pattern' => '^[a-z0-9]+(?:-[a-z0-9]+)*$'])
-        ->and($properties['hexColor'])
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Digit maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Digit]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[0-9]+$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Xdigit maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Xdigit]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[0-9A-Fa-f]+$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Slug maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Slug]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[a-z0-9]+(?:-[a-z0-9]+)*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('HexRgbColor maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[HexRgbColor]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'string',
             'pattern' => '^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$',
-        ])
-        ->and($properties['domain'])
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Domain maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Domain]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'string',
             'pattern' => '^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,}$',
-        ])
-        ->and($properties['mac'])
-        ->toBe(['type' => 'string', 'pattern' => '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$'])
-        ->and($properties['version'])
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('MacAddress maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[MacAddress]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Version maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Version]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'string',
             'pattern' =>
                 '^[vV]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
                     .'(?:-(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
                     .'(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$',
-        ])
-        ->and($properties['ulid'])
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Ulid maps to its pattern', function () {
+    $model = new class extends BaseModel {
+        #[Ulid]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'string',
             'pattern' => '^[0-7][0-9A-HJ-KM-NP-TV-Za-hj-km-np-tv-z]{25}$',
         ]);
 })->group('openapi', 'schema', 'constraints');
 
-test('format constraints map to OpenAPI formats', function () {
-    $properties = constraintProperties();
+test('Uuid maps to the uuid format', function () {
+    $model = new class extends BaseModel {
+        #[Uuid]
+        public string $value;
+    };
 
-    expect($properties['uuid'])
-        ->toBe(['type' => 'string', 'format' => 'uuid'])
-        ->and($properties['email'])
-        ->toBe(['type' => 'string', 'format' => 'email'])
-        ->and($properties['url'])
-        ->toBe(['type' => 'string', 'format' => 'uri'])
-        ->and($properties['ipv4'])
-        ->toBe(['type' => 'string', 'format' => 'ipv4'])
-        ->and($properties['ipv6'])
-        ->toBe(['type' => 'string', 'format' => 'ipv6'])
-        ->and($properties['dateTime'])
-        ->toBe(['type' => 'string', 'format' => 'date-time'])
-        ->and($properties['date'])
-        ->toBe(['type' => 'string', 'format' => 'date']);
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uuid']);
 })->group('openapi', 'schema', 'constraints');
 
-test('email with a domain restriction maps to a pattern', function () {
-    $properties = constraintProperties();
+test('Email maps to the email format', function () {
+    $model = new class extends BaseModel {
+        #[Email]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'email']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Email with a domain restriction maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Email(domain: 'hotmail.com')]
+        public string $value;
+    };
+
+    $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
+    $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Email with multiple domains maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Email(domain: ['hotmail.com', 'gmail.com'])]
+        public string $value;
+    };
 
     $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
     $gmail = '[gG][mM][aA][iI][lL]\\.[cC][oO][mM]';
     $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
 
-    expect($properties['emailDomain'])
-        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$'])
-        ->and($properties['emailDomains'])
+    expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.'|'.$gmail.')$']);
 })->group('openapi', 'schema', 'constraints');
 
-test('prefix, suffix and membership constraints map to patterns and contains', function () {
-    $properties = constraintProperties();
+test('Url maps to the uri format', function () {
+    $model = new class extends BaseModel {
+        #[Url]
+        public string $value;
+    };
 
-    expect($properties['startsWith'])
-        ->toBe(['type' => 'string', 'pattern' => '^(https://|http://)'])
-        ->and($properties['endsWith'])
-        ->toBe(['type' => 'string', 'pattern' => '(\.png|\.jpg)$'])
-        ->and($properties['contains'])
-        ->toBe(['type' => 'string', 'pattern' => '^(?=.*foo)(?=.*bar).*$'])
-        ->and($properties['containsAny'])
-        ->toBe(['type' => 'string', 'pattern' => '(foo|bar)'])
-        ->and($properties['containsArray'])
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uri']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Ip without version maps to a plain string', function () {
+    $model = new class extends BaseModel {
+        #[Ip]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Ip v4 maps to the ipv4 format', function () {
+    $model = new class extends BaseModel {
+        #[Ip('v4')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'ipv4']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Ip v6 maps to the ipv6 format', function () {
+    $model = new class extends BaseModel {
+        #[Ip('v6')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'ipv6']);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with default format maps to date-time', function () {
+    $model = new class extends BaseModel {
+        #[DateTime]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'date-time']);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with Y-m-d format maps to date', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'Y-m-d')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'date']);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime d/m/Y maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'd/m/Y')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}$',
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime d/m/Y H:i maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'd/m/Y H:i')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}\s*([01]?\d|2[0-3]):[0-5]\d$',
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime h:i A maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'h:i A')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^(\d|1[0-2]):[0-5]\d\s*([Aa][Mm]|[Pp][Mm])$',
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with microseconds maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'Y-m-d\TH:i:s.uP')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe([
+            'type' => 'string',
+            'pattern' => '^\d{1,4}-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])T([01]?\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{1,6}([Zz]|[+-]\d{1,2}:\d{2})$',
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with textual day and month maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'D, d M Y')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+
+    expect($schema['pattern'])
+        ->toStartWith('^([mM][oO][nN]')
+        ->toContain('[dD][eE][cC]([eE][mM][bB][eE][rR])?')
+        ->toEndWith('\d{1,4}$');
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with timezone maps to a plain string', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'd/m/Y H:i:s e')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('DateTime with composite format c maps to a plain string', function () {
+    $model = new class extends BaseModel {
+        #[DateTime(format: 'c')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('StartsWith maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[StartsWith('https://', 'http://')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^(https://|http://)']);
+})->group('openapi', 'schema', 'constraints');
+
+test('EndsWith maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[EndsWith('.png', '.jpg')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '(\.png|\.jpg)$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Contains on strings maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[Contains('foo', 'bar')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^(?=.*foo)(?=.*bar).*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('ContainsAny on strings maps to a pattern', function () {
+    $model = new class extends BaseModel {
+        #[ContainsAny('foo', 'bar')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '(foo|bar)']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Contains on arrays maps to allOf contains', function () {
+    $model = new class extends BaseModel {
+        #[Contains('x')]
+        public array $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'array',
             'allOf' => [['contains' => ['const' => 'x']]],
-        ])
-        ->and($properties['containsAnyArray'])
+        ]);
+})->group('openapi', 'schema', 'constraints');
+
+test('ContainsAny on arrays maps to contains anyOf', function () {
+    $model = new class extends BaseModel {
+        #[ContainsAny('x', 'y')]
+        public array $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe([
             'type' => 'array',
             'contains' => ['anyOf' => [['const' => 'x'], ['const' => 'y']]],
         ]);
 })->group('openapi', 'schema', 'constraints');
 
-test('size and even constraints map to numeric keywords', function () {
-    $properties = constraintProperties();
+test('Size on strings maps to minLength and maxLength', function () {
+    $model = new class extends BaseModel {
+        #[Size(2, 5)]
+        public string $value;
+    };
 
-    expect($properties['sizeString'])
-        ->toBe(['type' => 'string', 'minLength' => 2, 'maxLength' => 5])
-        ->and($properties['sizeArray'])
-        ->toBe(['type' => 'array', 'minItems' => 1, 'maxItems' => 3])
-        ->and($properties['even'])
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'minLength' => 2, 'maxLength' => 5]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size on arrays maps to minItems and maxItems', function () {
+    $model = new class extends BaseModel {
+        #[Size(1, 3)]
+        public array $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'array', 'minItems' => 1, 'maxItems' => 3]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Even maps to multipleOf 2', function () {
+    $model = new class extends BaseModel {
+        #[Even]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'integer', 'multipleOf' => 2]);
 })->group('openapi', 'schema', 'constraints');
 
-test('custom datetime formats map to patterns', function () {
-    $properties = constraintProperties();
+test('Odd is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[Odd]
+        public int $value;
+    };
 
-    expect($properties['dateCustom'])
-        ->toBe([
-            'type' => 'string',
-            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}$',
-        ])
-        ->and($properties['dateTimeCustom'])
-        ->toBe([
-            'type' => 'string',
-            'pattern' => '^(0?[1-9]|[12]\d|3[01])/(0?[1-9]|1[0-2])/\d{1,4}\s*([01]?\d|2[0-3]):[0-5]\d$',
-        ])
-        ->and($properties['time12'])
-        ->toBe([
-            'type' => 'string',
-            'pattern' => '^(\d|1[0-2]):[0-5]\d\s*([Aa][Mm]|[Pp][Mm])$',
-        ])
-        ->and($properties['dateTimeMicro'])
-        ->toBe([
-            'type' => 'string',
-            'pattern' => '^\d{1,4}-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])T([01]?\d|2[0-3]):[0-5]\d:[0-5]\d\.\d{1,6}([Zz]|[+-]\d{1,2}:\d{2})$',
-        ]);
-
-    // textual names expand to case-insensitive short-or-full alternations
-    expect($properties['dateTextual']['pattern'])
-        ->toStartWith('^([mM][oO][nN]')
-        ->toContain('[dD][eE][cC]([eE][mM][bB][eE][rR])?')
-        ->toEndWith('\d{1,4}$');
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer']);
 })->group('openapi', 'schema', 'constraints');
 
-test('constraints without an OpenAPI expression are left unmapped', function () {
-    $properties = constraintProperties();
+test('PrimeNumber is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[PrimeNumber]
+        public int $value;
+    };
 
-    expect($properties['ip'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['dateTimeZone'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['dateComposite'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['odd'])
-        ->toBe(['type' => 'integer'])
-        ->and($properties['prime'])
-        ->toBe(['type' => 'integer'])
-        ->and($properties['creditCard'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['iban'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['isbn'])
-        ->toBe(['type' => 'string'])
-        ->and($properties['json'])
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer']);
+})->group('openapi', 'schema', 'constraints');
+
+test('CreditCard is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[CreditCard]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Iban is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[Iban]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Isbn is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[Isbn]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Json is left unmapped', function () {
+    $model = new class extends BaseModel {
+        #[Json]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string']);
 })->group('openapi', 'schema', 'constraints');
