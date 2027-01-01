@@ -65,6 +65,7 @@ use ReflectionType;
 use ReflectionUnionType;
 use UnitEnum;
 
+use function array_fill;
 use function array_key_exists;
 use function array_map;
 use function array_replace;
@@ -172,11 +173,12 @@ final class SchemaGenerator
 
     /**
      * Maps a strictify constraint onto the schema being built. Constraints with
-     * a standard OpenAPI format get it; the rest get a pattern or numeric
-     * keywords hand-written from the constraint's validation semantics. Email
-     * and Url keep their format until a constructor argument restricts them
-     * beyond what the format expresses — Email with a domain and Url with a
-     * protocol or domain get a pattern.
+     * a standard OpenAPI format get it (Uuid); the rest get a pattern or
+     * numeric keywords hand-written from the constraint's validation
+     * semantics. Ip always gets a pattern — no format covers both families —
+     * adjusted to the declared version; Email and Url keep their format until
+     * a constructor argument restricts them beyond what the format expresses
+     * (Email with a domain, Url with a protocol or domain).
      * Constraints without a faithful OpenAPI expression — Odd, PrimeNumber, the
      * checksummed identifiers (CreditCard, Iban, Isbn), Json, and DateTime's
      * timezone — are returned unchanged. Non-constraint attributes (Alias,
@@ -341,18 +343,75 @@ final class SchemaGenerator
     }
 
     /**
-     * Ip maps to the format of the version it declares; without a version
-     * neither family is exclusive, and OpenAPI has no format covering both
+     * Ip maps to a pattern of the family it declares — IPv4, IPv6, or either
+     * when no version is set, since no format covers both. The IPv4 pattern
+     * follows the runtime's octet rules exactly: one to three digits, no
+     * leading zero, at most 255. The IPv6 pattern enumerates the standard
+     * grammar — groups of one to four hex digits, a single '::' standing for
+     * at least one group, an optional trailing dotted-quad counting as two
+     * groups — because those group counts cannot be expressed with plain
+     * quantifiers. The runtime additionally accepts dotted-quads in
+     * non-final positions or repeated, a leniency beyond RFC 4291 that no
+     * standard validator shares; the pattern deliberately stays with the
+     * standard grammar rather than enumerating that.
      */
     private function ipSchema(Ip $ip, array $schema): array
     {
-        $format = match ($ip->version) {
-            'v4' => 'ipv4',
-            'v6' => 'ipv6',
-            default => null,
+        $v4 = $this->ipv4Pattern();
+        $v6 = $this->ipv6Pattern();
+
+        $body = match ($ip->version) {
+            'v4' => $v4,
+            'v6' => $v6,
+            default => '(?:'.$v4.'|'.$v6.')',
         };
 
-        return $format === null ? $schema : $schema + ['format' => $format];
+        return array_replace($schema, ['pattern' => '^'.$body.'$']);
+    }
+
+    /**
+     * The IPv4 body without anchors: four dot-separated octets
+     */
+    private function ipv4Pattern(): string
+    {
+        $octet = '25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d';
+
+        return '(?:(?:'.$octet.')\.){3}(?:'.$octet.')';
+    }
+
+    /**
+     * The IPv6 body without anchors: an alternation enumerating every
+     * standard form, built from the hex group and the IPv4 body
+     */
+    private function ipv6Pattern(): string
+    {
+        $h = '[0-9A-Fa-f]{1,4}';
+        $v4 = $this->ipv4Pattern();
+
+        $bodies = [
+            // Full form: eight groups, or six groups and a trailing dotted-quad
+            $h.'(?::'.$h.'){7}',
+            $h.'(?::'.$h.'){5}:'.$v4,
+        ];
+
+        // Compressed forms: one '::' with $before groups ahead of it and the
+        // rest behind it, the explicit groups totalling at most seven
+        for ($before = 0; $before <= 7; $before++) {
+            $head = implode(':', array_fill(0, $before, $h));
+            $tail = $before === 7 ? '' : '(?:'.$h.'(?::'.$h.'){0,'.(6 - $before).'})?';
+
+            $bodies[] = $head.'::'.$tail;
+        }
+
+        // The same with the dotted-quad last: weighing two groups, at most
+        // five explicit groups may accompany it
+        for ($before = 0; $before <= 5; $before++) {
+            $head = implode(':', array_fill(0, $before, $h));
+
+            $bodies[] = $head.'::(?:'.$h.':){0,'.(5 - $before).'}'.$v4;
+        }
+
+        return '(?:'.implode('|', $bodies).')';
     }
 
     /**

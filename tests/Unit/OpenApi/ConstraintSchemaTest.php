@@ -611,34 +611,113 @@ test('Url with only empty entries falls back to the uri format', function () {
         ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');
 
-test('Ip without version maps to a plain string', function () {
+test('Ip without version maps to a pattern matching both families', function () {
     $model = new class extends BaseModel {
         #[Ip]
         public string $value;
     };
 
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string']);
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    // The pattern enumerates the IPv6 compression forms, so it is pinned by
+    // behavior rather than by a literal
+    expect($schema['pattern'])->toStartWith('^(?:')->toEndWith(')$');
+    expect($schema)->not->toHaveKey('format');
+
+    // The pattern must agree with the runtime validation on every input.
+    // Inputs the runtime accepts beyond the standard IPv6 grammar — a
+    // dotted-quad outside the final position or repeated, like '1.2.3.4::1'
+    // — are excluded: the pattern follows the standard grammar (see ipSchema)
+    foreach ([
+        '0.0.0.0',
+        '255.255.255.255',
+        '1.2.3.4',
+        '256.1.1.1',
+        '01.2.3.4',
+        '1.2.3',
+        '::',
+        '::1',
+        '1::',
+        '1:2:3:4:5:6:7:8',
+        '2001:db8::1',
+        '1:2:3:4:5:6:7:8:9',
+        '::ffff:1.2.3.4',
+        '1:2:3:4:5:6:1.2.3.4',
+        '1::2::3',
+        '12345::',
+        'not an ip',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
-test('Ip v4 maps to the ipv4 format', function () {
+test('Ip v4 maps to an IPv4 pattern', function () {
     $model = new class extends BaseModel {
         #[Ip('v4')]
         public string $value;
     };
 
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'format' => 'ipv4']);
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $octet = '25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d';
+
+    expect($schema)->toBe([
+        'type' => 'string',
+        'pattern' => '^(?:(?:'.$octet.')\.){3}(?:'.$octet.')$',
+    ]);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach ([
+        '0.0.0.0',
+        '255.255.255.255',
+        '1.2.3.4',
+        '256.1.1.1',
+        '01.2.3.4',
+        '1.2.3',
+        '::1',
+        '1.2.3.4.5',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
-test('Ip v6 maps to the ipv6 format', function () {
+test('Ip v6 maps to an IPv6 pattern', function () {
     $model = new class extends BaseModel {
         #[Ip('v6')]
         public string $value;
     };
 
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'format' => 'ipv6']);
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    // The pattern enumerates the IPv6 compression forms, so it is pinned by
+    // behavior rather than by a literal. Inputs the runtime accepts beyond
+    // the standard grammar — a dotted-quad outside the final position or
+    // repeated, like '1.2.3.4::1' — are excluded (see ipSchema)
+    expect($schema['pattern'])->toStartWith('^(?:')->toEndWith(')$');
+    expect($schema)->not->toHaveKey('format');
+
+    foreach ([
+        '::',
+        '::1',
+        '1::',
+        '1:2:3:4:5:6:7:8',
+        '2001:db8::1',
+        '::ffff:1.2.3.4',
+        '1:2:3:4:5:6:1.2.3.4',
+        '1:2:3:4:5:6:7:8:9',
+        '1::2::3',
+        '12345::',
+        '1.2.3.4',
+        'fe80::1%eth0',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('DateTime with default format maps to date-time', function () {
