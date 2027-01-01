@@ -59,6 +59,7 @@ use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
 use Brain\Monkey;
 use ReflectionProperty;
 
+use function in_array;
 use function preg_match;
 use function str_replace;
 
@@ -301,10 +302,20 @@ test('Regex with modifiers maps to the pattern without them', function () {
         public string $value;
     };
 
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
     // OpenAPI patterns carry no modifiers, so the runtime's case-insensitive
     // matching is not expressed in the schema
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'pattern' => '^[a-z]+$']);
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^[a-z]+$']);
+
+    // The pattern must agree with the runtime validation on every input the
+    // dropped modifier does not affect. Case-variant inputs like 'ABC' are
+    // excluded on purpose: the runtime accepts them through the 'i' modifier,
+    // which the schema cannot express
+    foreach (['abc', 'a', 'abc123', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('In maps to an enum of its values', function () {
@@ -313,8 +324,15 @@ test('In maps to an enum of its values', function () {
         public string $value;
     };
 
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'enum' => ['a', 'b', 'c']]);
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'enum' => ['a', 'b', 'c']]);
+
+    // The enum must accept exactly the inputs the runtime validation accepts
+    foreach (['a', 'b', 'c', 'd', '', 'A', 'aa'] as $input) {
+        expect($constraint->validate($input))->toBe(in_array($input, $schema['enum'], true));
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('Uuid maps to the uuid format', function () {
