@@ -74,8 +74,9 @@ final class SpecGenerator
      * Generates the OpenAPI specification of a router and its sub-routers
      *
      * @param  EndpointContract|null  $exclude  Endpoint left out of the specification, typically the one serving it.
+     * @param  OpenApi|null  $docs  Document-level fields, winning over the derived ones.
      */
-    public function generate(RouterContract $router, ?EndpointContract $exclude = null): array
+    public function generate(RouterContract $router, ?EndpointContract $exclude = null, ?OpenApi $docs = null): array
     {
         $schemas = new SchemaGenerator;
         $paths = [];
@@ -130,6 +131,43 @@ final class SpecGenerator
         ];
         if ($components !== []) {
             $spec['components'] = $components;
+        }
+
+        if ($docs !== null) {
+            $spec = $this->document($spec, $docs);
+        }
+
+        return $spec;
+    }
+
+    /**
+     * Applies the document-level fields of the OpenApi instance given to
+     * Router::openapi(docs:). Declared fields win over the derived ones:
+     * info merges over the derived title and version, and every other field
+     * replaces its top-level key.
+     */
+    private function document(array $spec, OpenApi $docs): array
+    {
+        if ($docs->info !== []) {
+            $spec['info'] = array_replace($spec['info'], $docs->info);
+        }
+        if ($docs->jsonSchemaDialect !== null) {
+            $spec['jsonSchemaDialect'] = $docs->jsonSchemaDialect;
+        }
+        if ($docs->servers !== []) {
+            $spec['servers'] = $docs->servers;
+        }
+        if ($docs->tags !== []) {
+            $spec['tags'] = $docs->tags;
+        }
+        if ($docs->externalDocs !== []) {
+            $spec['externalDocs'] = $docs->externalDocs;
+        }
+        if ($docs->security !== []) {
+            $spec['security'] = $docs->security;
+        }
+        if ($docs->webhooks !== []) {
+            $spec['webhooks'] = $docs->webhooks;
         }
 
         return $spec;
@@ -190,6 +228,16 @@ final class SpecGenerator
                 }
                 if ($docs->operationId !== null) {
                     $operation['operationId'] = $docs->operationId;
+                }
+                if ($docs->servers !== []) {
+                    $operation['servers'] = $docs->servers;
+                }
+                if ($docs->security !== []) {
+                    // Declared security replaces the one derived from hasCap()
+                    $operation['security'] = $docs->security;
+                }
+                if ($docs->externalDocs !== []) {
+                    $operation['externalDocs'] = $docs->externalDocs;
                 }
             }
 

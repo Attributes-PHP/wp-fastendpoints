@@ -59,11 +59,31 @@ test('Spec meta and info', function () {
         ->and($this->spec['openapi'])
         ->toBe('3.1.0')
         ->and($this->spec['info'])
-        ->toBe(['title' => 'Test API', 'version' => '1.2.3'])
+        ->toBe([
+            'title' => 'Test API',
+            'version' => '1.2.3',
+            'contact' => ['name' => 'Support'],
+            'license' => ['name' => 'MIT'],
+        ])
         ->and($this->spec['paths'])
         ->toBeArray()
         ->and($this->spec['components']['schemas'])
         ->toBeArray();
+})->group('openapi');
+
+test('openapi(docs:) declares the document-level fields', function () {
+    expect($this->spec['servers'])
+        ->toBe([['url' => 'https://example.com/wp-json']])
+        ->and($this->spec['tags'])
+        ->toBe([['name' => 'posts', 'description' => 'Post operations']])
+        ->and($this->spec['externalDocs'])
+        ->toBe(['url' => 'https://example.com/docs'])
+        ->and($this->spec['security'])
+        ->toBe([['basicAuth' => []]])
+        ->and($this->spec['jsonSchemaDialect'])
+        ->toBe('https://spec.openapis.org/oas/3.1/dialect/base')
+        ->and($this->spec['webhooks'])
+        ->toBe(['newPost' => ['post' => ['responses' => ['200' => ['description' => 'OK']]]]]);
 })->group('openapi');
 
 test('Spec endpoint excludes itself', function () {
@@ -74,7 +94,7 @@ test('The fastendpoints_openapi_spec filter complements and overrides the served
     $receivedRouter = null;
     $callback = function (array $spec, $router) use (&$receivedRouter): array {
         $receivedRouter = $router;
-        $spec['info']['contact'] = ['name' => 'Support'];
+        $spec['info']['termsOfService'] = 'https://example.com/terms';
         $spec['paths']['/openapi/v1/scalars']['get']['summary'] = 'Overridden summary';
 
         return $spec;
@@ -87,8 +107,11 @@ test('The fastendpoints_openapi_spec filter complements and overrides the served
 
     expect($receivedRouter)
         ->toBeInstanceOf(Router::class)
-        ->and($spec['info'])
-        ->toBe(['title' => 'Test API', 'version' => '1.2.3', 'contact' => ['name' => 'Support']])
+        ->and($spec['info']['termsOfService'])
+        ->toBe('https://example.com/terms')
+        // The filter receives the spec after the openapi(docs:) fields were applied
+        ->and($spec['info']['license'])
+        ->toBe(['name' => 'MIT'])
         ->and($spec['paths']['/openapi/v1/scalars']['get']['summary'])
         ->toBe('Overridden summary')
         ->and($spec['paths']['/openapi/v1/scalars']['get']['parameters'][0])
