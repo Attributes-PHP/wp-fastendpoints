@@ -7,10 +7,12 @@
  * evaluates the relevant OpenAPI keywords inline and asserts both sides
  * agree on every input.
  *
- * Constraints mapped to an OpenAPI format without a pattern (the standard
- * DateTime formats) carry no pattern to compare against, and constraints
- * without an OpenAPI expression (Odd, PrimeNumber, CreditCard, Iban, Isbn,
- * Json) are left unmapped by the generator: neither group is tested here.
+ * Constraints mapped to an OpenAPI format without a pattern (Uuid, standard
+ * DateTime formats, Email without a domain restriction, Url without protocol
+ * or domain restrictions) carry no pattern to compare against, and
+ * constraints without an OpenAPI expression (Odd, PrimeNumber, CreditCard,
+ * Iban, Isbn, Json) are left unmapped by the generator: neither group is
+ * tested here.
  *
  * @license MIT
  */
@@ -49,7 +51,6 @@ use Attributes\Strictify\Fields\Constraints\Slug;
 use Attributes\Strictify\Fields\Constraints\StartsWith;
 use Attributes\Strictify\Fields\Constraints\Ulid;
 use Attributes\Strictify\Fields\Constraints\Url;
-use Attributes\Strictify\Fields\Constraints\Uuid;
 use Attributes\Strictify\Fields\Constraints\Version;
 use Attributes\Strictify\Fields\Constraints\Xdigit;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
@@ -310,55 +311,6 @@ test('Ulid parity', function (string $input) {
     '',
 ])->group('openapi', 'schema', 'constraints', 'parity');
 
-test('Uuid parity', function (string $input) {
-    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
-        #[Uuid]
-        public string $value;
-    });
-
-    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
-
-    expect($constraint->validate($input))->toBe($openApiResult);
-})->with([
-    '550e8400-e29b-41d4-a716-446655440000',
-    '550E8400-E29B-41D4-A716-446655440000',
-    '550e8400e29b41d4a716446655440000',
-    '550e8400-e29b-41d4-a716-44665544000',
-    '550e8400-e29b-41d4-a716-4466554400000',
-    'g50e8400-e29b-41d4-a716-446655440000',
-    '550e8400_e29b-41d4-a716-446655440000',
-    '',
-])->group('openapi', 'schema', 'constraints', 'parity');
-
-test('Email without domain parity', function (string $input) {
-    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
-        #[Email]
-        public string $value;
-    });
-
-    // The local part contains '~' and '#', so escape '~' before using it as delimiter
-    $pattern = str_replace('~', '\\~', $schema['pattern']);
-    $openApiResult = preg_match('~'.$pattern.'~', $input) === 1;
-
-    expect($constraint->validate($input))->toBe($openApiResult);
-})->with([
-    'user@hotmail.com',
-    'user.name+tag@gmail.com',
-    'a@b.co',
-    'user@localhost',
-    'user@hotmail.c',
-    'user@-hotmail.com',
-    'user@hotmail-.com',
-    'user@hot..com',
-    'user name@hotmail.com',
-    'user@hotmail.com.',
-    '@hotmail.com',
-    'user@',
-    'plainaddress',
-    'user@sub.domain.co.uk',
-    '',
-])->group('openapi', 'schema', 'constraints', 'parity');
-
 test('Email with domain parity', function (string $input) {
     [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
         #[Email(domain: 'hotmail.com')]
@@ -403,33 +355,6 @@ test('Email with multiple domains parity', function (string $input) {
     'user@GMAIL.COM',
     'user@yahoo.com',
     'user@sub.gmail.com',
-    '',
-])->group('openapi', 'schema', 'constraints', 'parity');
-
-test('Url without restrictions parity', function (string $input) {
-    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
-        #[Url]
-        public string $value;
-    });
-
-    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
-
-    expect($constraint->validate($input))->toBe($openApiResult);
-})->with([
-    'https://example.com',
-    'http://x',
-    'HTTPS://EXAMPLE.COM/PATH?Q=1#F',
-    'ftp://host/dir',
-    'https://',
-    'https:/example.com',
-    '://example.com',
-    '1https://x',
-    'ht_tp://x',
-    'ht+tp://x',
-    'https://exa mple.com',
-    'not a url',
-    'example.com',
-    'a://b',
     '',
 ])->group('openapi', 'schema', 'constraints', 'parity');
 

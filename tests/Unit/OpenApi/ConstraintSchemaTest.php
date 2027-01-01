@@ -335,67 +335,24 @@ test('In maps to an enum of its values', function () {
     }
 })->group('openapi', 'schema', 'constraints');
 
-test('Uuid maps to the uuid format and a pattern', function () {
+test('Uuid maps to the uuid format', function () {
     $model = new class extends BaseModel {
         #[Uuid]
         public string $value;
     };
 
-    $schema = schemaFor($model, 'value');
-    $constraint = constraintFor($model, 'value');
-
-    expect($schema)->toBe([
-        'type' => 'string',
-        'format' => 'uuid',
-        'pattern' => '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$',
-    ]);
-
-    // The pattern must agree with the runtime validation on every input
-    foreach ([
-        '550e8400-e29b-41d4-a716-446655440000',
-        '550E8400-E29B-41D4-A716-446655440000',
-        '550e8400e29b41d4a716446655440000',
-        'g50e8400-e29b-41d4-a716-446655440000',
-        '',
-    ] as $input) {
-        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
-    }
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uuid']);
 })->group('openapi', 'schema', 'constraints');
 
-test('Email maps to the email format and a pattern', function () {
+test('Email maps to the email format', function () {
     $model = new class extends BaseModel {
         #[Email]
         public string $value;
     };
 
-    $schema = schemaFor($model, 'value');
-    $constraint = constraintFor($model, 'value');
-
-    $local = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
-    $label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-
-    expect($schema)->toBe([
-        'type' => 'string',
-        'format' => 'email',
-        'pattern' => '^'.$local.'@'.$label.'(?:\.'.$label.')*\.[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$',
-    ]);
-
-    // The pattern must agree with the runtime validation on every input. The
-    // local-part class contains '~', so it is escaped before use as delimiter
-    $pattern = str_replace('~', '\\~', $schema['pattern']);
-    foreach ([
-        'user@hotmail.com',
-        'user.name+tag@gmail.com',
-        'a@b.co',
-        'user@localhost',
-        'user@hotmail.c',
-        'user@-hotmail.com',
-        'user name@hotmail.com',
-        'plainaddress',
-        '',
-    ] as $input) {
-        expect($constraint->validate($input))->toBe(preg_match('~'.$pattern.'~', $input) === 1);
-    }
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'email']);
 })->group('openapi', 'schema', 'constraints');
 
 test('Email with a domain restriction maps to a pattern', function () {
@@ -478,53 +435,26 @@ test('Email with an empty domain entry drops it from the pattern', function () {
     }
 })->group('openapi', 'schema', 'constraints');
 
-test('Email with only an empty domain falls back to the unrestricted mapping', function () {
+test('Email with only an empty domain falls back to the email format', function () {
     $model = new class extends BaseModel {
         #[Email(domain: '')]
         public string $value;
     };
 
-    $local = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
-    $label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-
     // An empty domain is malformed at runtime — it rejects every input — so
-    // the generator drops it and falls back to the unrestricted mapping,
-    // which accepts what the runtime rejects
-    expect(schemaFor($model, 'value'))->toBe([
-        'type' => 'string',
-        'format' => 'email',
-        'pattern' => '^'.$local.'@'.$label.'(?:\.'.$label.')*\.[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$',
-    ]);
+    // the generator drops it and falls back to the format
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'email']);
 })->group('openapi', 'schema', 'constraints');
 
-test('Url maps to the uri format and a pattern', function () {
+test('Url maps to the uri format', function () {
     $model = new class extends BaseModel {
         #[Url]
         public string $value;
     };
 
-    $schema = schemaFor($model, 'value');
-    $constraint = constraintFor($model, 'value');
-
-    expect($schema)->toBe([
-        'type' => 'string',
-        'format' => 'uri',
-        'pattern' => '^[A-Za-z][A-Za-z0-9+.-]*://[^\s]+$',
-    ]);
-
-    // The pattern must agree with the runtime validation on every input
-    foreach ([
-        'https://example.com',
-        'HTTPS://EXAMPLE.COM/PATH?Q=1#F',
-        'ftp://host/dir',
-        'https://',
-        'https:/example.com',
-        'ht_tp://x',
-        'not a url',
-        '',
-    ] as $input) {
-        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
-    }
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');
 
 test('Url with a protocol restriction maps to a pattern', function () {
@@ -669,20 +599,16 @@ test('Url with an empty domain entry drops it from the pattern', function () {
     }
 })->group('openapi', 'schema', 'constraints');
 
-test('Url with only empty entries falls back to the unrestricted mapping', function () {
+test('Url with only empty entries falls back to the uri format', function () {
     $model = new class extends BaseModel {
         #[Url(protocol: '', domain: [''])]
         public string $value;
     };
 
     // Empty entries are malformed at runtime — they reject every input — so
-    // the generator drops them and falls back to the unrestricted mapping,
-    // which accepts what the runtime rejects
-    expect(schemaFor($model, 'value'))->toBe([
-        'type' => 'string',
-        'format' => 'uri',
-        'pattern' => '^[A-Za-z][A-Za-z0-9+.-]*://[^\s]+$',
-    ]);
+    // the generator drops them and falls back to the format
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');
 
 test('Ip without version maps to a pattern matching both families', function () {

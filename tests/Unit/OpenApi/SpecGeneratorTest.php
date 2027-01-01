@@ -356,9 +356,6 @@ test('constraints on handler parameters map into the parameter schema', function
 
     $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
 
-    $local = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
-    $label = '[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?';
-
     expect($spec['paths']['/my-api/v1/constraints']['get']['parameters'])
         ->toBe([
             [
@@ -371,11 +368,7 @@ test('constraints on handler parameters map into the parameter schema', function
                 'name' => 'email',
                 'in' => 'query',
                 'required' => true,
-                'schema' => [
-                    'type' => 'string',
-                    'format' => 'email',
-                    'pattern' => '^'.$local.'@'.$label.'(?:\.'.$label.')*\.[A-Za-z0-9][A-Za-z0-9-]{0,61}[A-Za-z0-9]$',
-                ],
+                'schema' => ['type' => 'string', 'format' => 'email'],
             ],
         ]);
 })->group('openapi', 'spec');
