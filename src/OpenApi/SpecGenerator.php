@@ -41,6 +41,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_values;
 use function count;
+use function defined;
 use function explode;
 use function in_array;
 use function is_callable;
@@ -93,9 +94,24 @@ final class SpecGenerator
 
         $components = ['schemas' => $schemas->getComponents()];
         if ($secured) {
-            // Application passwords authenticate over HTTP Basic
             $components['securitySchemes'] = [
-                'basicAuth' => ['type' => 'http', 'scheme' => 'basic'],
+                'basicAuth' => [
+                    'type' => 'http',
+                    'scheme' => 'basic',
+                    'description' => 'Authenticate with a WordPress username and an Application Password.',
+                ],
+                'cookieAuth' => [
+                    'type' => 'apiKey',
+                    'in' => 'cookie',
+                    'name' => defined('LOGGED_IN_COOKIE') ? LOGGED_IN_COOKIE : 'wordpress_logged_in_{COOKIEHASH}',
+                    'description' => 'WordPress logged-in cookie. Must be used together with nonceAuth.',
+                ],
+                'nonceAuth' => [
+                    'type' => 'apiKey',
+                    'in' => 'header',
+                    'name' => 'X-WP-Nonce',
+                    'description' => 'WordPress REST nonce for the wp_rest action. Must be used together with cookieAuth.',
+                ],
             ];
         }
 
@@ -137,7 +153,10 @@ final class SpecGenerator
 
         $capabilities = $endpoint->getCapabilities();
         if ($capabilities !== []) {
-            $operation['security'] = [['basicAuth' => []]];
+            $operation['security'] = [
+                ['cookieAuth' => [], 'nonceAuth' => []],
+                ['basicAuth' => []],
+            ];
             $operation['x-capabilities'] = $capabilities;
         }
 
