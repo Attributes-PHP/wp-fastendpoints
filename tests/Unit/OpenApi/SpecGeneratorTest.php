@@ -92,6 +92,7 @@ test('Operation derives path, parameters, docs and responses from the endpoint',
                         'application/json' => ['schema' => ['$ref' => '#/components/schemas/Post']],
                     ],
                 ],
+                '422' => ['description' => 'Validation failed'],
             ],
             'summary' => 'Fetch a post',
             'tags' => ['posts'],
@@ -257,11 +258,10 @@ test('The served spec passes through the fastendpoints_openapi_spec filter', fun
         ->toBe('Overridden summary');
 })->group('openapi', 'spec');
 
-test('OpenApi attribute adds operationId, error responses and extra keys', function () {
+test('OpenApi attribute adds operationId and extra keys', function () {
     $router = new Router('my-api', 'v1');
     $router->get('posts/(?P<ID>[\d]+)', #[OpenApi(
         operationId: 'getPost',
-        responses: [422 => ['description' => 'Validation failed']],
         extra: ['x-audience' => 'public'],
     )]
     function (int $ID): array {

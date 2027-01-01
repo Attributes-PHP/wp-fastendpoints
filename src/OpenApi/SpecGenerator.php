@@ -254,6 +254,16 @@ final class SpecGenerator
                 $operation['requestBody'] = $requestBody;
             }
 
+            // Any required input can fail validation at runtime, which the
+            // framework answers with a 422 error response
+            $hasRequired = (bool) ($requestBody['required'] ?? false);
+            foreach ($parameters as $parameter) {
+                $hasRequired = $hasRequired || (bool) ($parameter['required'] ?? false);
+            }
+            if ($hasRequired) {
+                $operation['responses']['422'] = ['description' => 'Validation failed'];
+            }
+
             if ($docs !== null) {
                 // Responses merge per status code, so an error response can be
                 // declared without losing the derived ones
