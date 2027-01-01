@@ -32,6 +32,8 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use WP_REST_Request;
 
+use function defined;
+
 beforeEach(function () {
     Depends::cacheScope(per: 'run');
     Depends::cacheClear();
@@ -371,4 +373,62 @@ test('constraints on handler parameters map into the parameter schema', function
                 'schema' => ['type' => 'string', 'format' => 'email'],
             ],
         ]);
+})->group('openapi', 'spec');
+
+test('hasCap documents cookie nonce and Application Password authentication', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('public', fn (): array => []);
+    $router->get('private', fn (): array => [])->hasCap('edit_posts');
+    $router
+        ->post('write', fn (): array => [])
+        ->hasCap('edit_post', '<ID>')
+        ->hasCap('publish_posts');
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['paths']['/my-api/v1/public']['get'])
+        ->not
+        ->toHaveKey('security')
+        ->and($spec['paths']['/my-api/v1/private']['get']['security'])
+        ->toBe([
+            ['cookieAuth' => [], 'nonceAuth' => []],
+            ['basicAuth' => []],
+        ])
+        ->and($spec['paths']['/my-api/v1/private']['get']['x-capabilities'])
+        ->toBe(['edit_posts'])
+        ->and($spec['paths']['/my-api/v1/write']['post']['x-capabilities'])
+        ->toBe(['edit_post', 'publish_posts'])
+        ->and($spec['components']['securitySchemes'])
+        ->toBe([
+            'basicAuth' => [
+                'type' => 'http',
+                'scheme' => 'basic',
+                'description' => 'Authenticate with a WordPress username and an Application Password.',
+            ],
+            'cookieAuth' => [
+                'type' => 'apiKey',
+                'in' => 'cookie',
+                'name' => defined('LOGGED_IN_COOKIE') ? LOGGED_IN_COOKIE : 'wordpress_logged_in_{COOKIEHASH}',
+                'description' => 'WordPress logged-in cookie. Must be used together with nonceAuth.',
+            ],
+            'nonceAuth' => [
+                'type' => 'apiKey',
+                'in' => 'header',
+                'name' => 'X-WP-Nonce',
+                'description' => 'WordPress REST nonce for the wp_rest action. Must be used together with cookieAuth.',
+            ],
+        ]);
+})->group('openapi', 'spec');
+
+test('Specifications without capabilities declare no security schemes', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('public', fn (): array => []);
+    $router->registerEndpoints();
+
+    $spec = (new SpecGenerator('Test API', '1.0.0'))->generate($router);
+
+    expect($spec['components'])
+        ->not->toHaveKey('securitySchemes')->and($spec['paths']['/my-api/v1/public']['get'])
+        ->not->toHaveKey('security');
 })->group('openapi', 'spec');

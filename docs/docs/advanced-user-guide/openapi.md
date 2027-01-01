@@ -48,6 +48,10 @@ Every declaration you already write for validation feeds the specification:
 - **Models become reusable schemas.** Type-hints, aliases, enums, constraints and defaults are converted into
   `components.schemas`. `#[NoSerialize]` and `#[Sensitive]` properties stay in the schema marked `writeOnly`:
   requests hydrate them, responses never serialize them.
+- **`hasCap()` secures the operation.** Endpoints declaring capabilities require an authenticated user. Each
+  operation allows either WordPress cookie authentication (`cookieAuth` together with the `X-WP-Nonce` header in
+  `nonceAuth`) or Application Passwords (`basicAuth`, HTTP Basic). The schemes are declared in
+  `components.securitySchemes`, and the operation lists capability names in `x-capabilities`.
 
 ## Document what the code cannot say
 
@@ -74,3 +78,4 @@ function (int $ID) {
   route registered in WordPress is not covered.
 - The specification is generated on each request; no caching is applied.
 - `#[Any]` is documented as a query parameter, since OpenAPI has no "any" location.
+- Permission callbacks registered through `permission()` cannot be derived and are left out of the specification.

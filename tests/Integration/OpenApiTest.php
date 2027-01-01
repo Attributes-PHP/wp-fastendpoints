@@ -16,6 +16,8 @@ use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use WP_REST_Request;
 use WP_REST_Server;
 
+use function defined;
+
 /*
  * We need to provide the base test class to every integration test.
  * This will enable us to use all the WordPress test goodies, such as
@@ -296,6 +298,36 @@ test('Sub-router endpoints are included in the specification', function () {
         ->and($this->spec['paths']['/openapi/v1/sub/ping']['get']['parameters'])
         ->toBe([
             ['name' => 'message', 'in' => 'query', 'schema' => ['type' => 'string', 'default' => '']],
+        ]);
+})->group('openapi');
+
+test('hasCap documents cookie nonce and Application Password authentication', function () {
+    expect($this->spec['paths']['/openapi/v1/private']['get']['security'])
+        ->toBe([
+            ['cookieAuth' => [], 'nonceAuth' => []],
+            ['basicAuth' => []],
+        ])
+        ->and($this->spec['paths']['/openapi/v1/private']['get']['x-capabilities'])
+        ->toBe(['edit_posts'])
+        ->and($this->spec['components']['securitySchemes'])
+        ->toBe([
+            'basicAuth' => [
+                'type' => 'http',
+                'scheme' => 'basic',
+                'description' => 'Authenticate with a WordPress username and an Application Password.',
+            ],
+            'cookieAuth' => [
+                'type' => 'apiKey',
+                'in' => 'cookie',
+                'name' => defined('LOGGED_IN_COOKIE') ? LOGGED_IN_COOKIE : 'wordpress_logged_in_{COOKIEHASH}',
+                'description' => 'WordPress logged-in cookie. Must be used together with nonceAuth.',
+            ],
+            'nonceAuth' => [
+                'type' => 'apiKey',
+                'in' => 'header',
+                'name' => 'X-WP-Nonce',
+                'description' => 'WordPress REST nonce for the wp_rest action. Must be used together with cookieAuth.',
+            ],
         ]);
 })->group('openapi');
 

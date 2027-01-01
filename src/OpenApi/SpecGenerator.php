@@ -41,6 +41,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_values;
 use function count;
+use function defined;
 use function explode;
 use function in_array;
 use function is_callable;
@@ -77,6 +78,7 @@ final class SpecGenerator
     {
         $schemas = new SchemaGenerator;
         $paths = [];
+        $secured = false;
 
         foreach ($this->endpoints($router) as $endpoint) {
             if ($endpoint === $exclude) {
@@ -86,14 +88,38 @@ final class SpecGenerator
             ['path' => $path, 'methods' => $methods] = $this->operation($endpoint, $schemas);
             foreach ($methods as $method => $operation) {
                 $paths[$path][$method] = $operation;
+                $secured = $secured || isset($operation['security']);
             }
+        }
+
+        $components = ['schemas' => $schemas->getComponents()];
+        if ($secured) {
+            $components['securitySchemes'] = [
+                'basicAuth' => [
+                    'type' => 'http',
+                    'scheme' => 'basic',
+                    'description' => 'Authenticate with a WordPress username and an Application Password.',
+                ],
+                'cookieAuth' => [
+                    'type' => 'apiKey',
+                    'in' => 'cookie',
+                    'name' => defined('LOGGED_IN_COOKIE') ? LOGGED_IN_COOKIE : 'wordpress_logged_in_{COOKIEHASH}',
+                    'description' => 'WordPress logged-in cookie. Must be used together with nonceAuth.',
+                ],
+                'nonceAuth' => [
+                    'type' => 'apiKey',
+                    'in' => 'header',
+                    'name' => 'X-WP-Nonce',
+                    'description' => 'WordPress REST nonce for the wp_rest action. Must be used together with cookieAuth.',
+                ],
+            ];
         }
 
         return [
             'openapi' => '3.1.0',
             'info' => ['title' => $this->title, 'version' => $this->version],
             'paths' => $paths,
-            'components' => ['schemas' => $schemas->getComponents()],
+            'components' => $components,
         ];
     }
 
@@ -124,6 +150,15 @@ final class SpecGenerator
     {
         [$path, $patterns] = $this->path($endpoint->getFullRoute());
         $operation = ['responses' => $this->responses($endpoint, $schemas)];
+
+        $capabilities = $endpoint->getCapabilities();
+        if ($capabilities !== []) {
+            $operation['security'] = [
+                ['cookieAuth' => [], 'nonceAuth' => []],
+                ['basicAuth' => []],
+            ];
+            $operation['x-capabilities'] = $capabilities;
+        }
 
         $function = $this->reflect($endpoint->getHandler());
         if ($function !== null) {
