@@ -7,11 +7,12 @@
  * evaluates the relevant OpenAPI keywords inline and asserts both sides
  * agree on every input.
  *
- * Constraints mapped to an OpenAPI format without a pattern (Uuid, Url, Ip,
- * standard DateTime formats, Email without a domain restriction) carry no
- * pattern to compare against, and constraints without an OpenAPI expression
- * (Odd, PrimeNumber, CreditCard, Iban, Isbn, Json) are left unmapped by the
- * generator: neither group is tested here.
+ * Constraints mapped to an OpenAPI format without a pattern (Uuid, standard
+ * DateTime formats, Email without a domain restriction, Url without protocol
+ * or domain restrictions) carry no pattern to compare against, and
+ * constraints without an OpenAPI expression (Odd, PrimeNumber, CreditCard,
+ * Iban, Isbn, Json) are left unmapped by the generator: neither group is
+ * tested here.
  *
  * @license MIT
  */
@@ -37,6 +38,7 @@ use Attributes\Strictify\Fields\Constraints\EndsWith;
 use Attributes\Strictify\Fields\Constraints\Even;
 use Attributes\Strictify\Fields\Constraints\HexRgbColor;
 use Attributes\Strictify\Fields\Constraints\In;
+use Attributes\Strictify\Fields\Constraints\Ip;
 use Attributes\Strictify\Fields\Constraints\MacAddress;
 use Attributes\Strictify\Fields\Constraints\Max;
 use Attributes\Strictify\Fields\Constraints\Min;
@@ -48,6 +50,7 @@ use Attributes\Strictify\Fields\Constraints\Size;
 use Attributes\Strictify\Fields\Constraints\Slug;
 use Attributes\Strictify\Fields\Constraints\StartsWith;
 use Attributes\Strictify\Fields\Constraints\Ulid;
+use Attributes\Strictify\Fields\Constraints\Url;
 use Attributes\Strictify\Fields\Constraints\Version;
 use Attributes\Strictify\Fields\Constraints\Xdigit;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
@@ -354,6 +357,138 @@ test('Email with multiple domains parity', function (string $input) {
     'user@sub.gmail.com',
     '',
 ])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with protocol parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(protocol: 'https')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with(['https://example.com', 'HTTPS://example.com', 'http://example.com', 'https://', 'ftp://x', ''])
+    ->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with domain parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(domain: 'example.com')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    'https://example.com',
+    'https://EXAMPLE.com',
+    'http://example.com/path?x=1#f',
+    'https://user@example.com:8080/path',
+    'https://example.com:',
+    'https://@example.com/',
+    'https://evil.com@example.com/',
+    'https://sub.example.com/',
+    'https://example.com.evil.com/',
+    'https://example.com@evil.com/',
+    'https://example.com:8@0/',
+    'not a url',
+    '',
+])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Url with protocol and domain parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Url(protocol: 'https', domain: 'example.com')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    'https://example.com',
+    'HTTPS://EXAMPLE.COM',
+    'https://example.com/path',
+    'http://example.com/',
+    'https://other.com/',
+    'https://',
+    '',
+])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Ip v4 parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Ip('v4')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with(['0.0.0.0', '255.255.255.255', '1.2.3.4', '256.1.1.1', '01.2.3.4', '1.2.3', '1.2.3.4.5', '::1', ''])
+    ->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Ip v6 parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Ip('v6')]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    '::',
+    '::1',
+    '1::',
+    '1::2',
+    '1:2:3:4:5:6:7:8',
+    '1:2:3:4:5:6:7::',
+    '::1:2:3:4:5:6:7',
+    '2001:db8::1',
+    '2001:0db8:85a3:0000:0000:8a2e:0370:7334',
+    '::ffff:1.2.3.4',
+    '1:2:3:4:5:6:1.2.3.4',
+    '1::2:3:4:5:6:1.2.3.4',
+    '1:2:3:4:5:6:7:8:9',
+    '1:2:3',
+    '12345::',
+    '1::2::3',
+    ':::1',
+    '1:2:',
+    '1:2:3:4:5:6:7:8::',
+    '::1:2:3:4:5:6:7:8',
+    'gggg::1',
+    '1.2.3.4',
+    '1:2:3:4:5:1.2.3.4',
+    'fe80::1%eth0',
+    '',
+    // The runtime also accepts dotted-quads outside the final position or
+    // repeated ('1.2.3.4::1'); the pattern follows the standard grammar and
+    // rejects them, so those inputs are excluded — see ipSchema
+])->group('openapi', 'schema', 'constraints', 'parity');
+
+test('Ip without version parity', function (string $input) {
+    [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {
+        #[Ip]
+        public string $value;
+    });
+
+    $openApiResult = preg_match('~'.$schema['pattern'].'~', $input) === 1;
+
+    expect($constraint->validate($input))->toBe($openApiResult);
+})->with([
+    '0.0.0.0',
+    '1.2.3.4',
+    '256.1.1.1',
+    '::',
+    '::1',
+    '2001:db8::1',
+    '::ffff:1.2.3.4',
+    '1:2:3:4:5:6:7:8:9',
+    '1::2::3',
+    'not an ip',
+    '',
+])
+    ->group('openapi', 'schema', 'constraints', 'parity');
 
 test('StartsWith parity', function (string $input) {
     [$constraint, $schema] = constraintAndSchema(new class extends BaseModel {

@@ -65,6 +65,7 @@ use ReflectionType;
 use ReflectionUnionType;
 use UnitEnum;
 
+use function array_fill;
 use function array_key_exists;
 use function array_map;
 use function array_replace;
@@ -78,11 +79,13 @@ use function lcfirst;
 use function preg_match;
 use function preg_replace;
 use function preg_replace_callback;
+use function str_ends_with;
 use function str_replace;
 use function strlen;
 use function strtolower;
 use function strtoupper;
 use function strtr;
+use function substr;
 use function ucwords;
 
 /**
@@ -170,10 +173,12 @@ final class SchemaGenerator
 
     /**
      * Maps a strictify constraint onto the schema being built. Constraints with
-     * a standard OpenAPI format get it; the rest get a pattern or numeric
-     * keywords hand-written from the constraint's validation semantics. Email
-     * and Url keep their format until a constructor argument restricts them
-     * beyond what the format expresses — Email with a domain gets a pattern.
+     * a standard OpenAPI format get it (Uuid); the rest get a pattern or
+     * numeric keywords hand-written from the constraint's validation
+     * semantics. Ip always gets a pattern — no format covers both families —
+     * adjusted to the declared version; Email and Url keep their format until
+     * a constructor argument restricts them beyond what the format expresses
+     * (Email with a domain, Url with a protocol or domain).
      * Constraints without a faithful OpenAPI expression — Odd, PrimeNumber, the
      * checksummed identifiers (CreditCard, Iban, Isbn), Json, and DateTime's
      * timezone — are returned unchanged. Non-constraint attributes (Alias,
@@ -184,7 +189,7 @@ final class SchemaGenerator
         return match (true) {
             $instance instanceof Email => $this->emailSchema($instance, $schema),
             $instance instanceof Uuid => $schema + ['format' => 'uuid'],
-            $instance instanceof Url => $schema + ['format' => 'uri'],
+            $instance instanceof Url => $this->urlSchema($instance, $schema),
             $instance instanceof Ip => $this->ipSchema($instance, $schema),
             $instance instanceof DateTimeConstraint => $this->dateTimeSchema($instance, $schema),
             $instance instanceof Ulid => array_replace($schema, [
@@ -268,18 +273,145 @@ final class SchemaGenerator
     }
 
     /**
-     * Ip maps to the format of the version it declares; without a version
-     * neither family is exclusive, and OpenAPI has no format covering both
+     * Url maps to the format when neither protocol nor domain is restricted.
+     * With a restriction the format alone would accept any scheme or host, so
+     * a pattern pins them to a case-insensitive alternation of the allowed
+     * values, matching the runtime's strcasecmp comparison. The pattern
+     * mirrors the runtime's parsing: the scheme is the part before "://", and
+     * the host is the authority (up to the first "/", "?" or "#") after the
+     * last "@" and before the first ":", so an optional userinfo and port are
+     * tolerated around the pinned host. Protocol entries lose the separators
+     * the runtime tolerates ("https", "https:" and "https://" all mean the
+     * same scheme). Empty entries are malformed at runtime and dropped; a
+     * part with none left is unrestricted, and when neither part restricts
+     * anything the format is the fallback. Entries that can never match at
+     * runtime (a protocol outside the scheme character class, a domain
+     * declared with a port) still pin the match itself, like Email's domains.
+     */
+    private function urlSchema(Url $url, array $schema): array
+    {
+        $protocols = $this->urlEntries($url->protocol, true);
+        $domains = $this->urlEntries($url->domain, false);
+
+        if ($protocols === null && $domains === null) {
+            return $schema + ['format' => 'uri'];
+        }
+
+        $scheme = $protocols === null
+            ? '[A-Za-z][A-Za-z0-9+.-]*'
+            : '('.implode('|', $protocols).')';
+
+        $rest = $domains === null
+            ? '[^\s]+$'
+            : '([^/\s?#]*@)?('.implode('|', $domains).')(:[^/\s?#@]*)?([/?#][^\s]*)?$';
+
+        return array_replace($schema, ['pattern' => '^'.$scheme.'://'.$rest]);
+    }
+
+    /**
+     * Normalizes a Url protocol or domain argument into the pattern's
+     * alternation entries: regex-quoted and case-insensitive, like the
+     * runtime's strcasecmp match. Returns null when the argument is null or
+     * holds no entry left after dropping the empty ones.
+     *
+     * @return array<string>|null
+     */
+    private function urlEntries(string|array|null $values, bool $trimSeparator): ?array
+    {
+        if ($values === null) {
+            return null;
+        }
+
+        $entries = [];
+        foreach ((array) $values as $value) {
+            if ($trimSeparator) {
+                if (str_ends_with($value, '://')) {
+                    $value = substr($value, 0, -3);
+                } elseif (str_ends_with($value, ':')) {
+                    $value = substr($value, 0, -1);
+                }
+            }
+
+            if ($value === '') {
+                continue;
+            }
+
+            $entries[] = $this->ci($this->quote($value));
+        }
+
+        return $entries === [] ? null : $entries;
+    }
+
+    /**
+     * Ip maps to a pattern of the family it declares — IPv4, IPv6, or either
+     * when no version is set, since no format covers both. The IPv4 pattern
+     * follows the runtime's octet rules exactly: one to three digits, no
+     * leading zero, at most 255. The IPv6 pattern enumerates the standard
+     * grammar — groups of one to four hex digits, a single '::' standing for
+     * at least one group, an optional trailing dotted-quad counting as two
+     * groups — because those group counts cannot be expressed with plain
+     * quantifiers. The runtime additionally accepts dotted-quads in
+     * non-final positions or repeated, a leniency beyond RFC 4291 that no
+     * standard validator shares; the pattern deliberately stays with the
+     * standard grammar rather than enumerating that.
      */
     private function ipSchema(Ip $ip, array $schema): array
     {
-        $format = match ($ip->version) {
-            'v4' => 'ipv4',
-            'v6' => 'ipv6',
-            default => null,
+        $v4 = $this->ipv4Pattern();
+        $v6 = $this->ipv6Pattern();
+
+        $body = match ($ip->version) {
+            'v4' => $v4,
+            'v6' => $v6,
+            default => '(?:'.$v4.'|'.$v6.')',
         };
 
-        return $format === null ? $schema : $schema + ['format' => $format];
+        return array_replace($schema, ['pattern' => '^'.$body.'$']);
+    }
+
+    /**
+     * The IPv4 body without anchors: four dot-separated octets
+     */
+    private function ipv4Pattern(): string
+    {
+        $octet = '25[0-5]|2[0-4]\d|1\d\d|[1-9]\d|\d';
+
+        return '(?:(?:'.$octet.')\.){3}(?:'.$octet.')';
+    }
+
+    /**
+     * The IPv6 body without anchors: an alternation enumerating every
+     * standard form, built from the hex group and the IPv4 body
+     */
+    private function ipv6Pattern(): string
+    {
+        $h = '[0-9A-Fa-f]{1,4}';
+        $v4 = $this->ipv4Pattern();
+
+        $bodies = [
+            // Full form: eight groups, or six groups and a trailing dotted-quad
+            $h.'(?::'.$h.'){7}',
+            $h.'(?::'.$h.'){5}:'.$v4,
+        ];
+
+        // Compressed forms: one '::' with $before groups ahead of it and the
+        // rest behind it, the explicit groups totalling at most seven
+        for ($before = 0; $before <= 7; $before++) {
+            $head = implode(':', array_fill(0, $before, $h));
+            $tail = $before === 7 ? '' : '(?:'.$h.'(?::'.$h.'){0,'.(6 - $before).'})?';
+
+            $bodies[] = $head.'::'.$tail;
+        }
+
+        // The same with the dotted-quad last: weighing two groups, at most
+        // five explicit groups may accompany it
+        for ($before = 0; $before <= 5; $before++) {
+            $head = implode(':', array_fill(0, $before, $h));
+
+            $bodies[] = $head.'::(?:'.$h.':){0,'.(5 - $before).'}'.$v4;
+        }
+
+        return '(?:'.implode('|', $bodies).')';
     }
 
     /**
