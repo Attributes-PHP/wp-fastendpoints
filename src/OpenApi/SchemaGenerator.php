@@ -588,16 +588,12 @@ final class SchemaGenerator
             // Responses never serialize these properties (ResponseMiddleware),
             // but requests still hydrate them, so they stay in the schema as
             // write-only: accepted in a request payload, never sent back
-            $writeOnly = false;
             foreach ($attributes as $attribute) {
                 $attributeName = $attribute->getName();
                 if ($attributeName === NoSerialize::class || $attributeName === Sensitive::class) {
-                    $writeOnly = true;
+                    $schema['writeOnly'] = true;
                     break;
                 }
-            }
-            if ($writeOnly) {
-                $schema['writeOnly'] = true;
             }
 
             $properties[$name] = $schema;
@@ -796,16 +792,12 @@ final class SchemaGenerator
         ?string $generator,
         ?array $attributes = null,
     ): string {
-        $alias = null;
         foreach ($attributes ?? $reflection->getAttributes() as $attribute) {
-            if ($attribute->getName() === Alias::class) {
-                $alias = $attribute;
-                break;
+            if ($attribute->getName() !== Alias::class) {
+                continue;
             }
-        }
 
-        if ($alias !== null) {
-            $arguments = $alias->getArguments();
+            $arguments = $attribute->getArguments();
 
             return $arguments[0] ?? $arguments['name'];
         }
