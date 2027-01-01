@@ -334,7 +334,7 @@ test('OpenApi attribute adds operationId, error responses and extra keys', funct
     expect($operation['operationId'])
         ->toBe('getDocumented')
         ->and($operation['responses']['422'])
-        ->toBe(['description' => 'Validation failed'])
+        ->toBe(['description' => 'Invalid data'])
         ->and($operation['responses']['200'])
         ->toBe(['description' => 'Successful response'])
         ->and($operation['x-audience'])

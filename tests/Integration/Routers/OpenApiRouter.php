@@ -173,7 +173,7 @@ $router->get('documented', #[OpenApi(
     tags: ['docs'],
     deprecated: true,
     operationId: 'getDocumented',
-    responses: [422 => ['description' => 'Validation failed']],
+    responses: [422 => ['description' => 'Invalid data']],
     extra: ['x-audience' => 'public'],
 )]
 function (): array {

@@ -92,7 +92,7 @@ test('Operation derives path, parameters, docs and responses from the endpoint',
                         'application/json' => ['schema' => ['$ref' => '#/components/schemas/Post']],
                     ],
                 ],
-                '422' => ['description' => 'Validation failed'],
+                '422' => ['description' => 'Invalid data'],
             ],
             'summary' => 'Fetch a post',
             'tags' => ['posts'],
@@ -274,7 +274,7 @@ test('OpenApi attribute adds operationId and extra keys', function () {
     expect($operation['operationId'])
         ->toBe('getPost')
         ->and($operation['responses']['422'])
-        ->toBe(['description' => 'Validation failed'])
+        ->toBe(['description' => 'Invalid data'])
         ->and($operation['responses']['200']['content']['application/json']['schema'])
         ->toBe(['$ref' => '#/components/schemas/Post'])
         ->and($operation['x-audience'])

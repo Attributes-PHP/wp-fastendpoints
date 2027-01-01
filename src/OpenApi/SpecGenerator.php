@@ -261,7 +261,7 @@ final class SpecGenerator
                 $hasRequired = $hasRequired || (bool) ($parameter['required'] ?? false);
             }
             if ($hasRequired) {
-                $operation['responses']['422'] = ['description' => 'Validation failed'];
+                $operation['responses']['422'] = ['description' => 'Invalid data'];
             }
 
             if ($docs !== null) {
