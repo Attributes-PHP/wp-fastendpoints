@@ -59,6 +59,12 @@ class CamelFixture extends BaseModel
     public ?int $post_author = null;
 }
 
+#[ModelConfigs(aliasGenerator: 'kebab')]
+class KebabFixture extends BaseModel
+{
+    public string $post_title;
+}
+
 mutates(SchemaGenerator::class);
 
 test('Model schema derives properties, aliases, enums and constraints from the model', function () {
@@ -158,5 +164,19 @@ test('ModelConfigs alias generator camel renames properties', function () {
                 'postAuthor' => ['type' => ['integer', 'null']],
             ],
             'required' => ['postTitle'],
+        ]);
+})->group('openapi', 'schema');
+
+test('ModelConfigs alias generator kebab renames properties', function () {
+    $generator = new SchemaGenerator;
+    $generator->forModel(KebabFixture::class);
+
+    expect($generator->getComponents()['KebabFixture'])
+        ->toBe([
+            'type' => 'object',
+            'properties' => [
+                'post-title' => ['type' => 'string'],
+            ],
+            'required' => ['post-title'],
         ]);
 })->group('openapi', 'schema');

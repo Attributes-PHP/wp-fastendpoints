@@ -199,6 +199,10 @@ final class SpecGenerator
     private function reflect(callable $handler): ?ReflectionFunctionAbstract
     {
         try {
+            if ($handler instanceof Closure) {
+                return new ReflectionFunction($handler);
+            }
+
             return new ReflectionFunction(Closure::fromCallable($handler));
         } catch (ReflectionException) {
             return null;

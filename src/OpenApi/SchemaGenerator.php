@@ -116,11 +116,12 @@ final class SchemaGenerator
      */
     public function forModel(string $class): array
     {
-        $name = (new ReflectionClass($class))->getShortName();
+        $reflection = new ReflectionClass($class);
+        $name = $reflection->getShortName();
         if (! array_key_exists($name, $this->components)) {
             // Files the name first so recursive models resolve to a $ref
             $this->components[$name] = [];
-            $this->components[$name] = $this->modelSchema(new ReflectionClass($class));
+            $this->components[$name] = $this->modelSchema($reflection);
         }
 
         return ['$ref' => "#/components/schemas/$name"];
@@ -137,6 +138,11 @@ final class SchemaGenerator
         $schema = $this->typeSchema($type);
 
         foreach ($attributes as $attribute) {
+            $name = $attribute->getName();
+            if ($name === Alias::class || $name === NoSerialize::class || $name === Sensitive::class) {
+                continue;
+            }
+
             $instance = $attribute->newInstance();
             match (true) {
                 $instance instanceof Sequence,
@@ -568,8 +574,9 @@ final class SchemaGenerator
                 continue;
             }
 
-            $name = $this->fieldName($property, $generator);
-            $schema = $this->forType($property->getType(), $property->getAttributes());
+            $attributes = $property->getAttributes();
+            $name = $this->fieldName($property, $generator, $attributes);
+            $schema = $this->forType($property->getType(), $attributes);
 
             // A declared default is documented in the schema: it is the value
             // hydration falls back to when the payload omits the key. A null
@@ -581,11 +588,12 @@ final class SchemaGenerator
             // Responses never serialize these properties (ResponseMiddleware),
             // but requests still hydrate them, so they stay in the schema as
             // write-only: accepted in a request payload, never sent back
-            if (
-                $property->getAttributes(NoSerialize::class) !== []
-                || $property->getAttributes(Sensitive::class) !== []
-            ) {
-                $schema['writeOnly'] = true;
+            foreach ($attributes as $attribute) {
+                $attributeName = $attribute->getName();
+                if ($attributeName === NoSerialize::class || $attributeName === Sensitive::class) {
+                    $schema['writeOnly'] = true;
+                    break;
+                }
             }
 
             $properties[$name] = $schema;
@@ -779,20 +787,26 @@ final class SchemaGenerator
      * Resolves the payload name of a property or parameter: the Alias
      * attribute wins, then the alias generator, then the declared name
      */
-    public function fieldName(ReflectionProperty|ReflectionParameter $reflection, ?string $generator): string
-    {
-        $alias = $reflection->getAttributes(Alias::class)[0] ?? null;
-        if ($alias !== null) {
-            $arguments = $alias->getArguments();
+    public function fieldName(
+        ReflectionProperty|ReflectionParameter $reflection,
+        ?string $generator,
+        ?array $attributes = null,
+    ): string {
+        foreach ($attributes ?? $reflection->getAttributes() as $attribute) {
+            if ($attribute->getName() !== Alias::class) {
+                continue;
+            }
+
+            $arguments = $attribute->getArguments();
 
             return $arguments[0] ?? $arguments['name'];
         }
 
         return match ($generator) {
             'snake' => strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $reflection->getName())),
-            'kebab' => str_replace('_', '-', $this->fieldName($reflection, 'snake')),
+            'kebab' => str_replace('_', '-', $this->fieldName($reflection, 'snake', $attributes)),
             'pascal' => str_replace(' ', '', ucwords(str_replace(['_', '-'], ' ', $reflection->getName()))),
-            'camel' => lcfirst($this->fieldName($reflection, 'pascal')),
+            'camel' => lcfirst($this->fieldName($reflection, 'pascal', $attributes)),
             default => $reflection->getName(),
         };
     }

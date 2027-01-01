@@ -1,0 +1,17 @@
+{
+    "$schema": "./vendor/phpbench/phpbench/phpbench.schema.json",
+    "runner.bootstrap": "tests/Benchmarks/bootstrap.php",
+    "runner.path": "tests/Benchmarks",
+    "runner.file_pattern": "*Bench.php",
+    "runner.executor": "remote",
+    "runner.iterations": 5,
+    "runner.warmup": 2,
+    "runner.revs": 1000,
+    "runner.time_unit": "microseconds",
+    "report.generators": {
+        "aggregate": {
+            "generator": "expression",
+            "cols": ["benchmark", "subject", "set", "revs", "its", "mode", "rstdev"]
+        }
+    }
+}
