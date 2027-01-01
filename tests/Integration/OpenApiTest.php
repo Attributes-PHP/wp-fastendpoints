@@ -12,11 +12,14 @@ declare(strict_types=1);
 
 namespace Attributes\Wp\FastEndpoints\Tests\Integration;
 
+use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use WP_REST_Request;
 use WP_REST_Server;
 
+use function add_filter;
 use function defined;
+use function remove_filter;
 
 /*
  * We need to provide the base test class to every integration test.
@@ -65,6 +68,31 @@ test('Spec meta and info', function () {
 
 test('Spec endpoint excludes itself', function () {
     expect($this->spec['paths'])->not->toHaveKey('/openapi/v1/openapi.json');
+})->group('openapi');
+
+test('The fastendpoints_openapi_spec filter complements and overrides the served spec', function () {
+    $receivedRouter = null;
+    $callback = function (array $spec, $router) use (&$receivedRouter): array {
+        $receivedRouter = $router;
+        $spec['info']['contact'] = ['name' => 'Support'];
+        $spec['paths']['/openapi/v1/scalars']['get']['summary'] = 'Overridden summary';
+
+        return $spec;
+    };
+    add_filter('fastendpoints_openapi_spec', $callback, 10, 2);
+
+    $spec = $this->server->dispatch(new WP_REST_Request('GET', '/openapi/v1/openapi.json'))->get_data();
+
+    remove_filter('fastendpoints_openapi_spec', $callback);
+
+    expect($receivedRouter)
+        ->toBeInstanceOf(Router::class)
+        ->and($spec['info'])
+        ->toBe(['title' => 'Test API', 'version' => '1.2.3', 'contact' => ['name' => 'Support']])
+        ->and($spec['paths']['/openapi/v1/scalars']['get']['summary'])
+        ->toBe('Overridden summary')
+        ->and($spec['paths']['/openapi/v1/scalars']['get']['parameters'][0])
+        ->toBe(['name' => 'anInt', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']]);
 })->group('openapi');
 
 test('Scalar type-hints: int, float, string, bool, array', function () {

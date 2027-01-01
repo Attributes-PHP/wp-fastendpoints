@@ -72,6 +72,29 @@ function (int $ID) {
 })->returns(Post::class);
 ```
 
+## Customize the specification
+
+The served specification passes through the `fastendpoints_openapi_spec` filter, which receives the generated array
+and the router. Return the array you want to serve to complement the generated spec or override parts of it:
+
+```php title="includes/openapi.php"
+<?php
+use Attributes\Wp\FastEndpoints\Router;
+
+add_filter('fastendpoints_openapi_spec', function (array $spec, Router $router): array {
+    // Complement what the generator cannot derive
+    $spec['info']['contact'] = ['name' => 'Support', 'email' => 'dev@example.com'];
+
+    // Override what the generator derived
+    $spec['paths']['/posts/v1/{ID}']['get']['summary'] = 'Fetch a post by ID';
+
+    return $spec;
+}, 10, 2);
+```
+
+Pass `2` as the accepted arguments so the callback receives the router too, and use it to target a specific router
+when several serve specifications.
+
 ## Limitations
 
 - Only the routes of the router you call `openapi()` on, and its sub-routers, are described. Discovering every

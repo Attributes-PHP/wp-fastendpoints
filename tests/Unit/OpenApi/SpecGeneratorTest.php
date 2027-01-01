@@ -29,6 +29,7 @@ use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 use Attributes\Wp\FastEndpoints\Tests\Models\Post;
 use Brain\Monkey;
+use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
 use WP_REST_Request;
 
@@ -226,6 +227,33 @@ test('Specifications include sub-routers and exclude the endpoint serving them',
         ->toHaveKeys(['/my-api/v1/ping', '/my-api/v1/posts/{ID}'])
         ->and($spec['paths'])
         ->not->toHaveKey('/my-api/v1/openapi.json');
+})->group('openapi', 'spec');
+
+test('The served spec passes through the fastendpoints_openapi_spec filter', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', fn (): array => ['pong' => true]);
+    $specEndpoint = $router->openapi('openapi.json', title: 'Test API', version: '2.0.0');
+    $router->registerEndpoints();
+
+    $receivedRouter = null;
+    Filters\expectApplied('fastendpoints_openapi_spec')
+        ->once()
+        ->andReturnUsing(function (array $spec, Router $filteredRouter) use (&$receivedRouter): array {
+            $receivedRouter = $filteredRouter;
+            $spec['info']['contact'] = ['name' => 'Support'];
+            $spec['paths']['/my-api/v1/ping']['get']['summary'] = 'Overridden summary';
+
+            return $spec;
+        });
+
+    $spec = Helpers::getNonPublicClassProperty($specEndpoint, 'handler')();
+
+    expect($receivedRouter)
+        ->toBe($router)
+        ->and($spec['info'])
+        ->toBe(['title' => 'Test API', 'version' => '2.0.0', 'contact' => ['name' => 'Support']])
+        ->and($spec['paths']['/my-api/v1/ping']['get']['summary'])
+        ->toBe('Overridden summary');
 })->group('openapi', 'spec');
 
 test('Depends parameters document the request inputs of their definition factories', function () {
