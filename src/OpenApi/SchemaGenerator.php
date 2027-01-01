@@ -171,7 +171,9 @@ final class SchemaGenerator
     /**
      * Maps a strictify constraint onto the schema being built. Constraints with
      * a standard OpenAPI format get it; the rest get a pattern or numeric
-     * keywords hand-written from the constraint's validation semantics.
+     * keywords hand-written from the constraint's validation semantics. Email
+     * and Url keep their format until a constructor argument restricts them
+     * beyond what the format expresses — Email with a domain gets a pattern.
      * Constraints without a faithful OpenAPI expression — Odd, PrimeNumber, the
      * checksummed identifiers (CreditCard, Iban, Isbn), Json, and DateTime's
      * timezone — are returned unchanged. Non-constraint attributes (Alias,
@@ -180,7 +182,7 @@ final class SchemaGenerator
     private function constraintSchema(object $instance, array $schema): array
     {
         return match (true) {
-            $instance instanceof Email => $schema + ['format' => 'email'],
+            $instance instanceof Email => $this->emailSchema($instance, $schema),
             $instance instanceof Uuid => $schema + ['format' => 'uuid'],
             $instance instanceof Url => $schema + ['format' => 'uri'],
             $instance instanceof Ip => $this->ipSchema($instance, $schema),
@@ -229,6 +231,40 @@ final class SchemaGenerator
             $instance instanceof Even => array_replace($schema, ['multipleOf' => 2]),
             default => $schema,
         };
+    }
+
+    /**
+     * Email maps to the format when no domain is restricted. With a domain
+     * restriction the format alone would accept any provider, so a pattern
+     * pins the local part (the same character class as the constraint's own
+     * pattern) to a case-insensitive alternation of the allowed domains,
+     * matching the runtime's strcasecmp comparison. Empty domain entries are
+     * malformed at runtime and dropped; when none remain the format is the
+     * fallback. Calendar-style concerns don't apply here, but domains without
+     * a dot or with a one-letter TLD can never validate at runtime — the
+     * pattern stays faithful to the domain match itself.
+     */
+    private function emailSchema(Email $email, array $schema): array
+    {
+        if ($email->domain === null) {
+            return $schema + ['format' => 'email'];
+        }
+
+        $domains = [];
+        foreach ((array) $email->domain as $domain) {
+            if ($domain === '') {
+                continue;
+            }
+            $domains[] = $this->ci($this->quote($domain));
+        }
+
+        if ($domains === []) {
+            return $schema + ['format' => 'email'];
+        }
+
+        return array_replace($schema, [
+            'pattern' => '^[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+@('.implode('|', $domains).')$',
+        ]);
     }
 
     /**
