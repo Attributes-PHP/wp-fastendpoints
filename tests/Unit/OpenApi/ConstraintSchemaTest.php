@@ -4,7 +4,10 @@
  * Holds tests for the constraint mappings of the SchemaGenerator class: every
  * strictify constraint with a faithful OpenAPI expression, and the ones left
  * unmapped because OpenAPI cannot express them. Each test declares its own
- * inline model carrying only the constraints it verifies.
+ * inline model carrying only the constraints it verifies. Tests for
+ * pattern-producing constraints also check the generated pattern against the
+ * constraint's own validation, so schema and runtime agree on what they
+ * accept.
  *
  * @license MIT
  */
@@ -19,6 +22,7 @@ use Attributes\Strictify\Fields\Constraints\Alpha;
 use Attributes\Strictify\Fields\Constraints\AlphaDash;
 use Attributes\Strictify\Fields\Constraints\Ascii;
 use Attributes\Strictify\Fields\Constraints\Base64;
+use Attributes\Strictify\Fields\Constraints\Between;
 use Attributes\Strictify\Fields\Constraints\Contains;
 use Attributes\Strictify\Fields\Constraints\ContainsAny;
 use Attributes\Strictify\Fields\Constraints\CreditCard;
@@ -30,12 +34,19 @@ use Attributes\Strictify\Fields\Constraints\EndsWith;
 use Attributes\Strictify\Fields\Constraints\Even;
 use Attributes\Strictify\Fields\Constraints\HexRgbColor;
 use Attributes\Strictify\Fields\Constraints\Iban;
+use Attributes\Strictify\Fields\Constraints\In;
 use Attributes\Strictify\Fields\Constraints\Ip;
 use Attributes\Strictify\Fields\Constraints\Isbn;
 use Attributes\Strictify\Fields\Constraints\Json;
 use Attributes\Strictify\Fields\Constraints\MacAddress;
+use Attributes\Strictify\Fields\Constraints\Max;
+use Attributes\Strictify\Fields\Constraints\Min;
+use Attributes\Strictify\Fields\Constraints\MultipleOf;
+use Attributes\Strictify\Fields\Constraints\Negative;
 use Attributes\Strictify\Fields\Constraints\Odd;
+use Attributes\Strictify\Fields\Constraints\Positive;
 use Attributes\Strictify\Fields\Constraints\PrimeNumber;
+use Attributes\Strictify\Fields\Constraints\Regex;
 use Attributes\Strictify\Fields\Constraints\Size;
 use Attributes\Strictify\Fields\Constraints\Slug;
 use Attributes\Strictify\Fields\Constraints\StartsWith;
@@ -47,6 +58,9 @@ use Attributes\Strictify\Fields\Constraints\Xdigit;
 use Attributes\Wp\FastEndpoints\OpenApi\SchemaGenerator;
 use Brain\Monkey;
 use ReflectionProperty;
+
+use function preg_match;
+use function str_replace;
 
 beforeEach(function () {
     Monkey\setUp();
@@ -69,6 +83,16 @@ function schemaFor(object $model, string $property): array
     return (new SchemaGenerator)->forType($reflection->getType(), $reflection->getAttributes());
 }
 
+/**
+ * Returns the constraint instance declared on a single property of an inline
+ * model, so a test can check the generated schema against the runtime
+ * validation of the same attribute declaration.
+ */
+function constraintFor(object $model, string $property): object
+{
+    return (new ReflectionProperty($model, $property))->getAttributes()[0]->newInstance();
+}
+
 test('Alnum maps to its pattern', function () {
     $model = new class extends BaseModel {
         #[Alnum]
@@ -87,6 +111,23 @@ test('Alnum with extra characters maps to its pattern', function () {
 
     expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9_\-]*$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Alnum with regex-special extra characters escapes them in the pattern', function () {
+    $model = new class extends BaseModel {
+        #[Alnum(extra: ']^')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^[A-Za-z0-9\\]\\^]*$']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['a]b', 'a^b', 'ab', 'a-b', 'a b', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('Alpha maps to its pattern', function () {
@@ -237,6 +278,45 @@ test('Ulid maps to its pattern', function () {
         ]);
 })->group('openapi', 'schema', 'constraints');
 
+test('Regex maps to its pattern without the delimiters', function () {
+    $model = new class extends BaseModel {
+        #[Regex('#^[a-z]+$#')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^[a-z]+$']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['abc', 'a', 'ABC', 'abc123', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Regex with modifiers maps to the pattern without them', function () {
+    $model = new class extends BaseModel {
+        #[Regex('/^[a-z]+$/i')]
+        public string $value;
+    };
+
+    // OpenAPI patterns carry no modifiers, so the runtime's case-insensitive
+    // matching is not expressed in the schema
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'pattern' => '^[a-z]+$']);
+})->group('openapi', 'schema', 'constraints');
+
+test('In maps to an enum of its values', function () {
+    $model = new class extends BaseModel {
+        #[In('a', 'b', 'c')]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'enum' => ['a', 'b', 'c']]);
+})->group('openapi', 'schema', 'constraints');
+
 test('Uuid maps to the uuid format', function () {
     $model = new class extends BaseModel {
         #[Uuid]
@@ -263,11 +343,28 @@ test('Email with a domain restriction maps to a pattern', function () {
         public string $value;
     };
 
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
     $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
     $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
 
-    expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$']);
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$']);
+
+    // The pattern matches the allowed domain case-insensitively and rejects
+    // any other, agreeing with the runtime validation on every input. The
+    // local-part class contains '~', so it is escaped before use as delimiter
+    $pattern = str_replace('~', '\\~', $schema['pattern']);
+    foreach ([
+        'user@hotmail.com',
+        'user@HOTMAIL.COM',
+        'User.Name+tag@hotmail.com',
+        'user@gmail.com',
+        'user@sub.hotmail.com',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$pattern.'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('Email with multiple domains maps to a pattern', function () {
@@ -276,12 +373,60 @@ test('Email with multiple domains maps to a pattern', function () {
         public string $value;
     };
 
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
     $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
     $gmail = '[gG][mM][aA][iI][lL]\\.[cC][oO][mM]';
     $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
 
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.'|'.$gmail.')$']);
+
+    // The pattern matches each allowed domain case-insensitively and rejects
+    // any other, agreeing with the runtime validation on every input
+    $pattern = str_replace('~', '\\~', $schema['pattern']);
+    foreach ([
+        'user@hotmail.com',
+        'user@gmail.com',
+        'user@GMAIL.COM',
+        'user@yahoo.com',
+        'user@sub.gmail.com',
+        '',
+    ] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$pattern.'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Email with an empty domain entry drops it from the pattern', function () {
+    $model = new class extends BaseModel {
+        #[Email(domain: ['hotmail.com', ''])]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    $hotmail = '[hH][oO][tT][mM][aA][iI][lL]\\.[cC][oO][mM]';
+    $localPart = '[A-Za-z0-9.!#$%&\'*+\\\\/?^_`{|}\\\\~-]+';
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.')$']);
+
+    $pattern = str_replace('~', '\\~', $schema['pattern']);
+    foreach (['user@hotmail.com', 'user@gmail.com', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$pattern.'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
+test('Email with only an empty domain falls back to the email format', function () {
+    $model = new class extends BaseModel {
+        #[Email(domain: '')]
+        public string $value;
+    };
+
+    // An empty domain is malformed at runtime — it rejects every input — so
+    // the generator drops it and falls back to the format
     expect(schemaFor($model, 'value'))
-        ->toBe(['type' => 'string', 'pattern' => '^'.$localPart.'@('.$hotmail.'|'.$gmail.')$']);
+        ->toBe(['type' => 'string', 'format' => 'email']);
 })->group('openapi', 'schema', 'constraints');
 
 test('Url maps to the uri format', function () {
@@ -290,6 +435,18 @@ test('Url maps to the uri format', function () {
         public string $value;
     };
 
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'format' => 'uri']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Url with protocol and domain restrictions keeps the uri format', function () {
+    $model = new class extends BaseModel {
+        #[Url(protocol: 'https', domain: 'example.com')]
+        public string $value;
+    };
+
+    // The restrictions are enforced by the runtime validation but not
+    // expressed in the schema: the format alone accepts any scheme and host
     expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string', 'format' => 'uri']);
 })->group('openapi', 'schema', 'constraints');
@@ -440,6 +597,23 @@ test('StartsWith maps to a pattern', function () {
         ->toBe(['type' => 'string', 'pattern' => '^(https://|http://)']);
 })->group('openapi', 'schema', 'constraints');
 
+test('StartsWith with regex-special values quotes them in the pattern', function () {
+    $model = new class extends BaseModel {
+        #[StartsWith('a.b', 'c+d')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^(a\\.b|c\\+d)']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['a.bx', 'axbx', 'c+d', 'cdd', 'xa.b', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
 test('EndsWith maps to a pattern', function () {
     $model = new class extends BaseModel {
         #[EndsWith('.png', '.jpg')]
@@ -460,6 +634,23 @@ test('Contains on strings maps to a pattern', function () {
         ->toBe(['type' => 'string', 'pattern' => '^(?=.*foo)(?=.*bar).*$']);
 })->group('openapi', 'schema', 'constraints');
 
+test('Contains on strings with regex-special values quotes them in the pattern', function () {
+    $model = new class extends BaseModel {
+        #[Contains('a.b')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '^(?=.*a\\.b).*$']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['xa.by', 'axby', 'a.b', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
+})->group('openapi', 'schema', 'constraints');
+
 test('ContainsAny on strings maps to a pattern', function () {
     $model = new class extends BaseModel {
         #[ContainsAny('foo', 'bar')]
@@ -468,6 +659,23 @@ test('ContainsAny on strings maps to a pattern', function () {
 
     expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'string', 'pattern' => '(foo|bar)']);
+})->group('openapi', 'schema', 'constraints');
+
+test('ContainsAny on strings with regex-special values quotes them in the pattern', function () {
+    $model = new class extends BaseModel {
+        #[ContainsAny('a.b', 'c+d')]
+        public string $value;
+    };
+
+    $schema = schemaFor($model, 'value');
+    $constraint = constraintFor($model, 'value');
+
+    expect($schema)->toBe(['type' => 'string', 'pattern' => '(a\\.b|c\\+d)']);
+
+    // The pattern must agree with the runtime validation on every input
+    foreach (['xa.by', 'axby', 'zc+dx', 'zcddx', ''] as $input) {
+        expect($constraint->validate($input))->toBe(preg_match('~'.$schema['pattern'].'~', $input) === 1);
+    }
 })->group('openapi', 'schema', 'constraints');
 
 test('Contains on arrays maps to allOf contains', function () {
@@ -514,6 +722,116 @@ test('Size on arrays maps to minItems and maxItems', function () {
 
     expect(schemaFor($model, 'value'))
         ->toBe(['type' => 'array', 'minItems' => 1, 'maxItems' => 3]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size with only a min maps to minLength on strings', function () {
+    $model = new class extends BaseModel {
+        #[Size(min: 3)]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'minLength' => 3]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size with only a max maps to maxLength on strings', function () {
+    $model = new class extends BaseModel {
+        #[Size(max: 4)]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string', 'maxLength' => 4]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size with only a min maps to minItems on arrays', function () {
+    $model = new class extends BaseModel {
+        #[Size(min: 2)]
+        public array $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'array', 'minItems' => 2]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size with only a max maps to maxItems on arrays', function () {
+    $model = new class extends BaseModel {
+        #[Size(max: 2)]
+        public array $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'array', 'maxItems' => 2]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Size without bounds leaves the schema unchanged', function () {
+    $model = new class extends BaseModel {
+        #[Size]
+        public string $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'string']);
+})->group('openapi', 'schema', 'constraints');
+
+test('Positive maps to exclusiveMinimum 0', function () {
+    $model = new class extends BaseModel {
+        #[Positive]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'exclusiveMinimum' => 0]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Negative maps to exclusiveMaximum 0', function () {
+    $model = new class extends BaseModel {
+        #[Negative]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'exclusiveMaximum' => 0]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Min maps to minimum', function () {
+    $model = new class extends BaseModel {
+        #[Min(5)]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'minimum' => 5]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Max maps to maximum', function () {
+    $model = new class extends BaseModel {
+        #[Max(10)]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'maximum' => 10]);
+})->group('openapi', 'schema', 'constraints');
+
+test('Between maps to minimum and maximum', function () {
+    $model = new class extends BaseModel {
+        #[Between(1, 10)]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'minimum' => 1, 'maximum' => 10]);
+})->group('openapi', 'schema', 'constraints');
+
+test('MultipleOf maps to multipleOf', function () {
+    $model = new class extends BaseModel {
+        #[MultipleOf(3)]
+        public int $value;
+    };
+
+    expect(schemaFor($model, 'value'))
+        ->toBe(['type' => 'integer', 'multipleOf' => 3]);
 })->group('openapi', 'schema', 'constraints');
 
 test('Even maps to multipleOf 2', function () {
