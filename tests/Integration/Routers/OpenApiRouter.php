@@ -172,6 +172,9 @@ $router->get('documented', #[OpenApi(
     description: 'Longer description of the endpoint',
     tags: ['docs'],
     deprecated: true,
+    operationId: 'getDocumented',
+    responses: [422 => ['description' => 'Validation failed']],
+    extra: ['x-audience' => 'public'],
 )]
 function (): array {
     return [];

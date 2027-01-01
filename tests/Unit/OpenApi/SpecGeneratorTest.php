@@ -256,6 +256,49 @@ test('The served spec passes through the fastendpoints_openapi_spec filter', fun
         ->toBe('Overridden summary');
 })->group('openapi', 'spec');
 
+test('OpenApi attribute adds operationId, error responses and extra keys', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('posts/(?P<ID>[\d]+)', #[OpenApi(
+        operationId: 'getPost',
+        responses: [422 => ['description' => 'Validation failed']],
+        extra: ['x-audience' => 'public'],
+    )]
+    function (int $ID): array {
+        return [];
+    })->returns(Post::class);
+    $router->registerEndpoints();
+
+    $operation = (new SpecGenerator('Test API', '1.0.0'))->generate($router)['paths']['/my-api/v1/posts/{ID}']['get'];
+
+    expect($operation['operationId'])
+        ->toBe('getPost')
+        ->and($operation['responses']['422'])
+        ->toBe(['description' => 'Validation failed'])
+        ->and($operation['responses']['200']['content']['application/json']['schema'])
+        ->toBe(['$ref' => '#/components/schemas/Post'])
+        ->and($operation['x-audience'])
+        ->toBe('public');
+})->group('openapi', 'spec');
+
+test('OpenApi attribute responses and extra override the derived operation', function () {
+    $router = new Router('my-api', 'v1');
+    $router->get('ping', #[OpenApi(
+        responses: ['200' => ['description' => 'Custom success']],
+        extra: ['parameters' => [['name' => 'token', 'in' => 'header', 'schema' => ['type' => 'string']]]],
+    )]
+    function (#[Query] string $search = ''): array {
+        return [];
+    });
+    $router->registerEndpoints();
+
+    $operation = (new SpecGenerator('Test API', '1.0.0'))->generate($router)['paths']['/my-api/v1/ping']['get'];
+
+    expect($operation['responses'])
+        ->toBe(['200' => ['description' => 'Custom success']])
+        ->and($operation['parameters'])
+        ->toBe([['name' => 'token', 'in' => 'header', 'schema' => ['type' => 'string']]]);
+})->group('openapi', 'spec');
+
 test('Depends parameters document the request inputs of their definition factories', function () {
     $router = new Router('my-api', 'v1');
     $router->inject('post', fn (int $ID, string $scope = 'read'): string => "$ID:$scope");

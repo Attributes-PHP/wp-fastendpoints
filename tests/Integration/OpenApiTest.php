@@ -305,6 +305,19 @@ test('OpenApi attribute documents summary, description, tags and deprecated', fu
         ->toBeTrue();
 })->group('openapi');
 
+test('OpenApi attribute adds operationId, error responses and extra keys', function () {
+    $operation = $this->spec['paths']['/openapi/v1/documented']['get'];
+
+    expect($operation['operationId'])
+        ->toBe('getDocumented')
+        ->and($operation['responses']['422'])
+        ->toBe(['description' => 'Validation failed'])
+        ->and($operation['responses']['200'])
+        ->toBe(['description' => 'Successful response'])
+        ->and($operation['x-audience'])
+        ->toBe('public');
+})->group('openapi');
+
 test('Route regex patterns become path templates', function () {
     expect($this->spec['paths'])
         ->toHaveKey('/openapi/v1/posts/{postId}/comments/{commentId}')

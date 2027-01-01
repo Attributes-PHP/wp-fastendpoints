@@ -39,6 +39,7 @@ use WP_REST_Response;
 use function array_column;
 use function array_filter;
 use function array_key_exists;
+use function array_replace;
 use function array_values;
 use function count;
 use function defined;
@@ -176,6 +177,9 @@ final class SpecGenerator
                 if ($docs->deprecated) {
                     $operation['deprecated'] = true;
                 }
+                if ($docs->operationId !== null) {
+                    $operation['operationId'] = $docs->operationId;
+                }
             }
 
             ['parameters' => $parameters, 'requestBody' => $requestBody] = $this->inputs(
@@ -189,6 +193,16 @@ final class SpecGenerator
             }
             if ($requestBody !== null) {
                 $operation['requestBody'] = $requestBody;
+            }
+
+            if ($docs !== null) {
+                // Responses merge per status code, so an error response can be
+                // declared without losing the derived ones
+                foreach ($docs->responses as $status => $response) {
+                    $operation['responses'][(string) $status] = $response;
+                }
+                // Extra keys win over everything derived above, so they merge last
+                $operation = array_replace($operation, $docs->extra);
             }
         }
 

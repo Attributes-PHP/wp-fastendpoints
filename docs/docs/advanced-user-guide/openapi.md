@@ -56,7 +56,7 @@ Every declaration you already write for validation feeds the specification:
 ## Document what the code cannot say
 
 Summary, description, tags and deprecation cannot be derived from signatures. Declare them with the `#[OpenApi]`
-attribute on the handler:
+attribute on the handler, together with anything else the operation needs:
 
 ```php
 <?php
@@ -66,11 +66,22 @@ $router->get('/(?P<ID>[\d]+)', #[OpenApi(
     summary: 'Fetch a post',
     description: 'Returns a single post by ID.',
     tags: ['posts'],
+    operationId: 'getPost',
+    responses: [422 => ['description' => 'Validation failed']],
+    extra: ['externalDocs' => ['url' => 'https://example.com/docs/posts']],
 )]
 function (int $ID) {
     return get_post($ID);
 })->returns(Post::class);
 ```
+
+- `operationId` names the operation for client generators.
+- `responses` merges per status code over the derived responses: declaring a `422` keeps the derived `200`, and
+  re-declaring a status replaces it.
+- `extra` merges last into the operation, winning over derived keys such as `parameters` or `requestBody`.
+
+Attribute arguments must be constant expressions, so dynamic values like translations belong in the
+[`fastendpoints_openapi_spec` filter](#customize-the-specification) instead.
 
 ## Customize the specification
 
