@@ -90,6 +90,15 @@ test('Spec endpoint excludes itself', function () {
     expect($this->spec['paths'])->not->toHaveKey('/openapi/v1/openapi.json');
 })->group('openapi');
 
+test('Spec endpoint is hidden from the REST API index', function () {
+    $index = $this->server->dispatch(new WP_REST_Request('GET', '/'))->get_data();
+
+    expect($index['routes'])
+        ->toHaveKey('/openapi/v1/scalars')
+        ->and($index['routes'])
+        ->not->toHaveKey('/openapi/v1/openapi.json');
+})->group('openapi');
+
 test('The fastendpoints_openapi_spec filter complements and overrides the served spec', function () {
     $receivedRouter = null;
     $callback = function (array $spec, $router) use (&$receivedRouter): array {
