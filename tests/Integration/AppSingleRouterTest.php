@@ -42,7 +42,8 @@ test('Retrieving a post by id', function () {
     $userId = factory()->user->create();
     $postId = factory()->post->create(['post_author' => $userId, 'post_title' => 'My title']);
 
-    rest()->actingAs($userId)
+    rest()
+        ->actingAs($userId)
         ->get("/my-posts/v1/{$postId}")
         ->assertOk()
         ->assertExactJson([
@@ -55,7 +56,8 @@ test('Retrieving a post by id', function () {
 test('Trying to retrieve a post without permissions', function () {
     $postId = factory()->post->create();
 
-    rest()->get("/my-posts/v1/{$postId}")
+    rest()
+        ->get("/my-posts/v1/{$postId}")
         ->assertForbidden()
         ->assertExactJson([
             'code' => 403,
@@ -70,7 +72,8 @@ test('Updating a post', function () {
     $user->add_cap('edit_published_posts');
     $postId = factory()->post->create(['post_author' => $userId]);
 
-    rest()->actingAs($userId)
+    rest()
+        ->actingAs($userId)
         ->putJson("/my-posts/v1/{$postId}", [
             'post_author' => $userId,
             'post_title' => 'My title',
@@ -85,7 +88,8 @@ test('Trying to update a post without permissions', function () {
     $firstUser->add_cap('edit_published_posts');
     $postId = factory()->post->create(['post_author' => $allUserIds[1]]);
 
-    rest()->actingAs($allUserIds[1])
+    rest()
+        ->actingAs($allUserIds[1])
         ->put("/my-posts/v1/{$postId}")
         ->assertForbidden()
         ->assertExactJson([
@@ -112,7 +116,8 @@ test('Trying to delete a post without permissions', function () {
     $user->add_cap('delete_published_posts');
     $postId = factory()->post->create(['post_author' => $allUserIds[1]]);
 
-    rest()->actingAs($allUserIds[0])
+    rest()
+        ->actingAs($allUserIds[0])
         ->delete("/my-posts/v1/{$postId}")
         ->assertForbidden()
         ->assertExactJson([

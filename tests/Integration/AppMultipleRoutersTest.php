@@ -65,7 +65,8 @@ test('Retrieving a post by id', function () {
     $userId = factory()->user->create();
     $postId = factory()->post->create(['post_author' => $userId]);
 
-    rest()->actingAs($userId)
+    rest()
+        ->actingAs($userId)
         ->get("/my-api/v1/my-posts/v1/{$postId}")
         ->assertOk();
 })->group('multiple');
@@ -76,7 +77,8 @@ test('Updating a post', function () {
     $user->add_cap('edit_published_posts');
     $postId = factory()->post->create(['post_author' => $userId]);
 
-    rest()->actingAs($userId)
+    rest()
+        ->actingAs($userId)
         ->putJson("/my-api/v1/my-posts/v1/{$postId}", [
             'post_author' => $userId,
             'post_title' => 'My title',
@@ -91,13 +93,15 @@ test('Deleting a post', function () {
     $user->add_cap('delete_published_posts');
     $postId = factory()->post->create(['post_author' => $userId]);
 
-    rest()->actingAs($userId)
+    rest()
+        ->actingAs($userId)
         ->delete("/my-api/v1/my-posts/v1/{$postId}")
         ->assertOk();
 })->group('multiple');
 
 test('Trigger error in a middleware', function (string $middlewareType, string $errorMessage) {
-    rest()->get("/my-api/v1/my-actions/v2/middleware/{$middlewareType}/error")
+    rest()
+        ->get("/my-api/v1/my-actions/v2/middleware/{$middlewareType}/error")
         ->assertStatus(469)
         ->assertExactJson([
             'code' => 469,
@@ -115,7 +119,8 @@ test('Trigger success in a middleware', function (string $middlewareType) {
 })->with(['on-request', 'on-response'])->group('multiple');
 
 test('Trigger no permissions in permission callback - WP Error', function () {
-    rest()->get('/my-api/v1/my-actions/v2/permission/notAllowed')
+    rest()
+        ->get('/my-api/v1/my-actions/v2/permission/notAllowed')
         ->assertForbidden()
         ->assertExactJson([
             'code' => 403,
@@ -125,7 +130,8 @@ test('Trigger no permissions in permission callback - WP Error', function () {
 })->group('multiple');
 
 test('Trigger no permissions in permission callback - boolean', function () {
-    rest()->get('/my-api/v1/my-actions/v2/bool/permission/notAllowed')
+    rest()
+        ->get('/my-api/v1/my-actions/v2/bool/permission/notAllowed')
         ->assertUnauthorized()
         ->assertExactJson([
             'code' => 'rest_forbidden',

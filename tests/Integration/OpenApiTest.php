@@ -16,8 +16,8 @@ use Attributes\Wp\FastEndpoints\Router;
 use Attributes\Wp\FastEndpoints\Testing\TestCase;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
 
-use function Attributes\Wp\FastEndpoints\Testing\rest;
 use function add_filter;
+use function Attributes\Wp\FastEndpoints\Testing\rest;
 use function defined;
 use function remove_filter;
 

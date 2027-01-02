@@ -31,7 +31,8 @@ test('Inject Post via ID', function (?array $jsonBody) {
         $args['json'] = $jsonBody;
     }
 
-    rest()->request('GET', '/injectors/v1/retrieve', $args)
+    rest()
+        ->request('GET', '/injectors/v1/retrieve', $args)
         ->assertOk()
         ->assertExactJson([
             'post_author' => $userId,
@@ -62,7 +63,8 @@ test('Inject Post via JSON data', function (bool $isJson) {
 
     $args = $isJson ? ['json' => $bodyParams] : ['body' => $bodyParams];
 
-    rest()->request('GET', '/injectors/v1/retrieve', $args)
+    rest()
+        ->request('GET', '/injectors/v1/retrieve', $args)
         ->assertOk()
         ->assertExactJson([
             'post_author' => 15,

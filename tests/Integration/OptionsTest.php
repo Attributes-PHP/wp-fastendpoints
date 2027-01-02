@@ -39,7 +39,8 @@ test('Default option', function (bool $isJson) {
         $args['body'] = $post;
     }
 
-    rest()->request('GET', '/options/v1/default/10', $args)
+    rest()
+        ->request('GET', '/options/v1/default/10', $args)
         ->assertOk()
         ->assertJson([
             'urlParam' => 10,
@@ -57,12 +58,13 @@ test('Default option', function (bool $isJson) {
 // Query
 
 test('Query option', function (mixed $value, mixed $expectedValue) {
-    rest()->get('/options/v1/query', [
-        'query' => [
-            'post_id' => $value,
-            'all_posts' => "$value,$value,$value",
-        ],
-    ])
+    rest()
+        ->get('/options/v1/query', [
+            'query' => [
+                'post_id' => $value,
+                'all_posts' => "$value,$value,$value",
+            ],
+        ])
         ->assertOk()
         ->assertJson([
             'post_id' => $expectedValue,
@@ -105,12 +107,13 @@ test('Body option', function () {
 // Header
 
 test('Header option', function (mixed $value, mixed $expectedValue) {
-    rest()->get('/options/v1/header', [
-        'headers' => [
-            'post_id' => $value,
-            'all_posts' => "$value,$value,$value",
-        ],
-    ])
+    rest()
+        ->get('/options/v1/header', [
+            'headers' => [
+                'post_id' => $value,
+                'all_posts' => "$value,$value,$value",
+            ],
+        ])
         ->assertOk()
         ->assertJson([
             'post_id' => $expectedValue,
@@ -131,12 +134,13 @@ test('Header option with the name declared on the attribute', function () {
 // Cookie
 
 test('Cookie option', function (mixed $value, mixed $expectedValue) {
-    rest()->get('/options/v1/cookie', [
-        'cookies' => [
-            'post_id' => $value,
-            'all_posts' => "$value,$value,$value",
-        ],
-    ])
+    rest()
+        ->get('/options/v1/cookie', [
+            'cookies' => [
+                'post_id' => $value,
+                'all_posts' => "$value,$value,$value",
+            ],
+        ])
         ->assertOk()
         ->assertJson([
             'post_id' => $expectedValue,
@@ -149,9 +153,10 @@ test('Cookie option', function (mixed $value, mixed $expectedValue) {
 // File
 
 test('File option', function () {
-    rest()->post('/options/v1/file', [
-        'files' => ['my_file' => ['full_path' => 'hello-world.txt']],
-    ])
+    rest()
+        ->post('/options/v1/file', [
+            'files' => ['my_file' => ['full_path' => 'hello-world.txt']],
+        ])
         ->assertOk()
         ->assertJson([
             'full_path' => 'hello-world.txt',
