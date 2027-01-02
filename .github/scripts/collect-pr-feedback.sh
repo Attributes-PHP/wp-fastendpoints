@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Collect unresolved PR review feedback into a Markdown digest for the
-# pr-feedback Vibe skill (.vibe/skills/pr-feedback/SKILL.md).
+# pr-feedback Vibe skill (.agents/skills/pr-feedback/SKILL.md).
 #
 # Usage: collect-pr-feedback.sh <pr-number> [output-file]
 # Env:
