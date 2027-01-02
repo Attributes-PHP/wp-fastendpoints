@@ -62,6 +62,7 @@ The plugin provides two global helper functions used by integration tests:
 - **`factory()`** — WordPress data factories to create users, posts, etc.
 
 ```php
+<?php
 use Attributes\Wp\FastEndpoints\Testing\TestCase;
 use function Attributes\Wp\FastEndpoints\Testing\factory;
 use function Attributes\Wp\FastEndpoints\Testing\rest;

@@ -169,6 +169,7 @@ WP_ENV_CORE=https://wordpress.org/wordpress-6.0.18.zip npm run test:integration
 ### Registering routers
 
 ```php
+<?php
 // Register a single router
 rest()->register($router);
 
@@ -182,6 +183,7 @@ rest()->register($appRouter);
 ### Inspecting registered routes
 
 ```php
+<?php
 $routes = rest()->routes();
 
 expect($routes)
@@ -195,6 +197,7 @@ expect($routes)
 ### Making requests
 
 ```php
+<?php
 // GET request
 rest()->get('/my-plugin/v1/posts/10');
 
@@ -233,6 +236,7 @@ rest()->request('GET', '/my-plugin/v1/posts', [
 ### Authenticating as a user
 
 ```php
+<?php
 $userId = factory()->user->create();
 
 rest()
@@ -243,6 +247,7 @@ rest()
 ### Response assertions
 
 ```php
+<?php
 $response = rest()->get('/my-plugin/v1/posts/10');
 
 $response->assertOk();                    // 200
@@ -257,6 +262,7 @@ $data = $response->json();                // raw decoded JSON
 ## The `factory()` helper — API reference
 
 ```php
+<?php
 // Create a single user
 $userId = factory()->user->create();
 
