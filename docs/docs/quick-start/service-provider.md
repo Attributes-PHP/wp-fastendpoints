@@ -1,11 +1,11 @@
 ---
-title: "Service Provider"
+title: "Service provider"
 ---
 
 Now that we have our endpoints ready, the last step is to register them. You can register a router individually or
-by grouping all of them into a single *main* router and register only that main router. The latter is what we are going to do. 
+by grouping all of them into a single *main* router and register only that main router. The latter is what we are going to do.
 
-```php title="Providers/ApiProvider.php"
+```php title="Providers/ApiServiceProvider.php"
 <?php
 declare(strict_types=1);
 
@@ -13,7 +13,7 @@ namespace MyPlugin\Providers;
 
 use Attributes\Wp\FastEndpoints\Router;
 
-class ApiProvider implements ProviderContract
+class ApiServiceProvider implements ProviderContract
 {
     protected Router $appRouter;
 
@@ -34,8 +34,8 @@ class ApiProvider implements ProviderContract
 
 ## It's running
 
-🎉 Congrats you just created your first set of WP FastEndpoints
+Congrats, you just created your first set of WP FastEndpoints.
 
-Now let's see [how to test them](https://github.com/Attributes-PHP/wp-fastendpoints/wiki/Testing)! 😄
+Now let's see [how to test them](/quick-start/tests/).
 
 Full source code can be found at **[attributes-php/wp-fastendpoints-my-plugin »](https://github.com/Attributes-PHP/wp-fastendpoints-my-plugin)**

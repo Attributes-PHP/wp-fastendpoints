@@ -1,23 +1,21 @@
 ---
-title: "Integration Tests"
+title: "Integration tests"
 ---
 
-Integration tests, are a bit tricky to set up.
-
-The following needs to happen in order to successfully run them:
+Integration tests are a bit tricky to set up. The following needs to happen:
 
 1. Load WordPress
-2. Replace the default _TestCase_ class with another one which eases testing in WordPress
+2. Replace the default _TestCase_ class with one which eases testing in WordPress
    (e.g. to easily create users or posts)
 3. Create the REST server and boot it using the [`rest_api_init`](https://developer.wordpress.org/reference/hooks/rest_api_init/)
    hook
 
-### _wp-env_ to the rescue 🦸
+### wp-env to the rescue
 
-However, thanks to [wp-env](https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/)
+Thanks to [wp-env](https://developer.wordpress.org/block-editor/reference-guides/packages/packages-env/)
 most of this trouble is no longer an issue. It provides a WordPress install, the
 PHPUnit test files and a database inside Docker, so integration tests become as
-simple as: 😎
+simple as:
 
 ```bash
 npm run test:integration
@@ -79,7 +77,7 @@ afterEach(function () {
 });
 ```
 
-### Our integration test 🙃
+### Our integration test
 
 Now that everything is configured we can start creating integration tests:
 
@@ -110,7 +108,7 @@ test('Create a new post', function () {
 })->group('api', 'posts');
 ```
 
-Here, we take advantage of the existent [testing factories](https://make.wordpress.org/core/handbook/testing/automated-testing/writing-phpunit-tests/#fixtures-and-factories)
+Here, we take advantage of the existing [testing factories](https://make.wordpress.org/core/handbook/testing/automated-testing/writing-phpunit-tests/#fixtures-and-factories)
 to create a single user with the necessary capability to publish posts.
-Then, we mimic a REST request from that given user, and lastly, we check if that
+Then, we mimic a REST request from that user, and finally, we check if the
 blog post was created.

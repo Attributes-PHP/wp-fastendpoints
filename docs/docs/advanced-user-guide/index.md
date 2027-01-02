@@ -1,5 +1,5 @@
 ---
-title: "Advanced User Guide"
+title: "Advanced user guide"
 ---
 
 The [Quick Start](/quick-start/) should be able to get you a feel of the main features of WP-FastEndpoints.

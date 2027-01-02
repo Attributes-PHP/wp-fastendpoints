@@ -22,12 +22,18 @@ $router->openapi();
 ```
 
 This registers `GET /posts/v1/openapi.json`, serving the OpenAPI 3.1 specification of the router and its
-sub-routers. The endpoint serving the specification is left out of the specification itself.
+sub-routers. The endpoint serving the specification is left out of the specification itself and hidden from the
+REST API index.
 
-The title defaults to the site name and the version to `1.0.0`. Pass your own when they differ:
+The route defaults to `openapi.json`, the title to the site name, and the version to `1.0.0`. Pass your own when
+they differ:
 
 ```php
-$router->openapi(title: 'My Plugin API', version: '2.0.0');
+$router->openapi(
+    route: 'spec.json',
+    title: 'My Plugin API',
+    version: '2.0.0',
+);
 ```
 
 ## How the specification is derived
