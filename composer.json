@@ -38,6 +38,7 @@
         "brain/monkey": "^2.8",
         "carthage-software/mago": "^1.0",
         "pestphp/pest": "^4.0",
+        "attributes-php/pest-plugin-fastendpoints": "^1.0",
         "yoast/phpunit-polyfills": "^4.0",
         "phpbench/phpbench": "^1.4"
     },
