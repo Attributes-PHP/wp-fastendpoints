@@ -275,7 +275,7 @@ jobs:
             echo "$TRIGGER_BODY"
             echo '````'
             echo
-            echo 'Load the `pr-feedback` skill (`.vibe/skills/pr-feedback/SKILL.md`) and follow it'
+            echo 'Load the `pr-feedback` skill (`.agents/skills/pr-feedback/SKILL.md`) and follow it'
             echo 'exactly to address the feedback digest at `.vibe/run/feedback.md`: implement each'
             echo 'suggestion, run the tests, commit and push to the head branch, reply to every'
             echo 'comment with the decision, and resolve the threads you addressed.'
