@@ -87,6 +87,7 @@ use function Brain\Monkey\Functions\when;
 ### Step 2: Mock WordPress functions and assert endpoint registration
 
 ```php title="tests/Unit/PostsApiTest.php"
+<?php
 test('Retrieve post endpoint is registered with correct permissions', function () {
     // Mock the WordPress function called by the endpoint handler
     when('get_post')->justReturn((object) ['ID' => 1, 'post_title' => 'Hello']);
@@ -127,6 +128,7 @@ composer test:unit
 ### Mocking WordPress functions
 
 ```php
+<?php
 use function Brain\Monkey\Functions\when;
 use function Brain\Monkey\Functions\expect;
 
@@ -144,6 +146,7 @@ expect('current_user_can')
 ### Mocking WordPress hooks
 
 ```php
+<?php
 use function Brain\Monkey\Filters\expectApplied;
 use function Brain\Monkey\Actions\expectAdded;
 
@@ -162,6 +165,7 @@ expectAdded('rest_api_init')
 ### Using datasets
 
 ```php
+<?php
 test('Endpoint accepts valid capabilities', function (string $capability) {
     $endpoint = new Endpoint('GET', '/my-endpoint', '__return_false');
     $endpoint->hasCap($capability);

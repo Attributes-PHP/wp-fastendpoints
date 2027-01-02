@@ -87,6 +87,7 @@ post_id=10&post_title=Hello
 With a name, only that entry is returned. Without a name, the **whole body-parameter array** is returned:
 
 ```php
+<?php
 $router->post('/posts', function (#[Body] array $payload) {
     return $payload;
 });
@@ -117,6 +118,7 @@ Expected request body:
 With a name, only that entry is returned. Without a name, the **whole decoded JSON array** is returned:
 
 ```php
+<?php
 $router->post('/posts', function (#[Json] array $payload) {
     return $payload;
 });
@@ -231,6 +233,7 @@ $router->get('/posts', function (
 Built-in types and parameters without a type-hint read one entry from:
 
 ```php
+<?php
 $request->get_url_params() + $request->get_query_params()
 ```
 
@@ -292,6 +295,7 @@ $router->post('/posts', function (Post $post) {
 Multiple body parameters are embedded under their resolved field names:
 
 ```php
+<?php
 $router->post('/posts', function (Post $post, Category $category) {
     return [$post->toDict(), $category->toDict()];
 });
@@ -405,6 +409,7 @@ falls back to the body.
 A union with multiple direct model arms uses the first arm that accepts the payload:
 
 ```php
+<?php
 $router->post('/posts', function (Post|Category $payload) {
     // JSON {"name": "News"} → Category, after Post rejects the payload
 });
@@ -431,6 +436,7 @@ $router->post('/posts', function (Countable&Iterator $payload) {
 This also applies when one member extends `BaseModel`. A DNF union can still hydrate a direct model arm:
 
 ```php
+<?php
 $router->post('/posts', function (Post|(Countable&Iterator)|int $post) {
     // ?post=15       → integer 15
     // JSON post data → Post through the direct model arm

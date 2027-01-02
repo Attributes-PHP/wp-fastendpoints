@@ -29,6 +29,7 @@ The route defaults to `openapi.json`, the title to the site name, and the versio
 they differ:
 
 ```php
+<?php
 $router->openapi(
     route: 'spec.json',
     title: 'My Plugin API',
