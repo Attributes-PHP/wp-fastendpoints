@@ -1,15 +1,16 @@
-name: Vibe PR Feedback
+name: AI PR Feedback
 
-# Addresses PR review feedback with Mistral Vibe.
+# Addresses PR review feedback with an AI agent. Supports multiple LLM providers:
+# Mistral, Claude (Anthropic), Gemini (Google), OpenAI, and Grok (xAI).
 #
-# Trigger: a comment containing the trigger phrase (default "@vibe", override with
-# the VIBE_TRIGGER_PHRASE variable) posted as a PR conversation comment or as part
+# Trigger: a comment containing the trigger phrase (default "@ai", override with
+# the AI_TRIGGER_PHRASE variable) posted as a PR conversation comment or as part
 # of a submitted review (review body or any inline comment in that review) — but
 # ONLY from:
-#   - an allowed login: the VIBE_ALLOWED_LOGINS variable (comma-separated,
+#   - an allowed login: the AI_ALLOWED_LOGINS variable (comma-separated,
 #     case-insensitive; default: matapatos), or
-#   - your own GitHub App, e.g. your Android/iPhone client: set VIBE_APP_SLUG
-#     (e.g. "my-mobile-app") or VIBE_APP_ID (numeric) and comments created
+#   - your own GitHub App, e.g. your Android/iPhone client: set AI_APP_SLUG
+#     (e.g. "my-mobile-app") or AI_APP_ID (numeric) and comments created
 #     through that app match via performed_via_github_app — the only client
 #     signal GitHub exposes (the device itself is not recorded, so the official
 #     mobile app and the website are indistinguishable and never match).
@@ -20,16 +21,24 @@ name: Vibe PR Feedback
 # not listened to — they fire once per inline comment, which would spawn one run
 # per comment instead of one run per review.
 #
-# Required secrets:
-#   MISTRAL_API_KEY  Mistral AI Studio API key (https://console.mistral.ai)
+# Required secrets (one per provider, only the selected provider's key is needed):
+#   MISTRAL_API_KEY     Mistral AI Studio API key (https://console.mistral.ai)
+#   ANTHROPIC_API_KEY   Anthropic API key (https://console.anthropic.com)
+#   GOOGLE_API_KEY      Google AI Studio API key (https://aistudio.google.com)
+#   OPENAI_API_KEY      OpenAI API key (https://platform.openai.com)
+#   XAI_API_KEY         xAI API key (https://console.x.ai)
 # Optional secrets:
-#   VIBE_GH_TOKEN    PAT with repo write access. Only needed for PRs from forks:
-#                    GITHUB_TOKEN cannot check out or push to a fork.
+#   AI_GH_TOKEN         PAT with repo write access. Only needed for PRs from forks:
+#                       GITHUB_TOKEN cannot check out or push to a fork.
 # Optional variables:
-#   VIBE_TRIGGER_PHRASE  comment phrase that triggers a run (default: "@vibe")
-#   VIBE_ALLOWED_LOGINS  comma-separated logins allowed to trigger (default: matapatos)
-#   VIBE_APP_SLUG        slug of your GitHub App (app trigger path)
-#   VIBE_APP_ID          numeric ID of your GitHub App (app trigger path)
+#   LLM_PROVIDER        Provider: mistral, claude, gemini, openai, grok (default: mistral)
+#   LLM_MODEL           Model override (default: provider-specific)
+#   AI_TRIGGER_PHRASE   comment phrase that triggers a run (default: "@ai")
+#   AI_ALLOWED_LOGINS   comma-separated logins allowed to trigger (default: matapatos)
+#   AI_APP_SLUG         slug of your GitHub App (app trigger path)
+#   AI_APP_ID           numeric ID of your GitHub App (app trigger path)
+#   AI_BOT_NAME         git author name for commits (default: "AI Assistant")
+#   AI_BOT_EMAIL        git author email for commits (default: "ai-assistant@example.com")
 #
 # Security: the run executes the PR head code with access to secrets and write
 # permissions, so only comments from the allowed logins or verifiably created
@@ -44,13 +53,11 @@ on:
 permissions: {}
 
 env:
-  VIBE_VERSION: "3.2.10"
-  VIBE_MAX_TURNS: "60"
-  VIBE_TIME_LIMIT: "1800"
-  VIBE_MAX_PRICE: "5.00"
+  AI_MAX_TURNS: "60"
+  AI_TIME_LIMIT: "1800"
 
 concurrency:
-  group: vibe-feedback-${{ github.event.issue.number || github.event.pull_request.number }}
+  group: ai-feedback-${{ github.event.issue.number || github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
@@ -72,10 +79,10 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PATH: ${{ github.event_path }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TRIGGER_PHRASE: ${{ vars.VIBE_TRIGGER_PHRASE || '@vibe' }}
-          ALLOWED_LOGINS: ${{ vars.VIBE_ALLOWED_LOGINS || 'matapatos' }}
-          VIBE_APP_SLUG: ${{ vars.VIBE_APP_SLUG || '' }}
-          VIBE_APP_ID: ${{ vars.VIBE_APP_ID || '' }}
+          TRIGGER_PHRASE: ${{ vars.AI_TRIGGER_PHRASE || '@ai' }}
+          ALLOWED_LOGINS: ${{ vars.AI_ALLOWED_LOGINS || 'matapatos' }}
+          AI_APP_SLUG: ${{ vars.AI_APP_SLUG || '' }}
+          AI_APP_ID: ${{ vars.AI_APP_ID || '' }}
         run: |
           set -euo pipefail
           # Any unexpected failure must result in run=false (a skipped run),
@@ -84,10 +91,10 @@ jobs:
           trap 'echo "run=false" >> "$GITHUB_OUTPUT" 2>/dev/null || true; exit 0' ERR
           # Defaults keep the gate fail-closed and crash-free even when an
           # env var is missing (set -u would otherwise abort the job).
-          TRIGGER_PHRASE="${TRIGGER_PHRASE:-@vibe}"
+          TRIGGER_PHRASE="${TRIGGER_PHRASE:-@ai}"
           ALLOWED_LOGINS="${ALLOWED_LOGINS:-matapatos}"
-          VIBE_APP_SLUG="${VIBE_APP_SLUG:-}"
-          VIBE_APP_ID="${VIBE_APP_ID:-}"
+          AI_APP_SLUG="${AI_APP_SLUG:-}"
+          AI_APP_ID="${AI_APP_ID:-}"
           event=$(cat "$EVENT_PATH")
 
           case "$EVENT_NAME" in
@@ -151,10 +158,10 @@ jobs:
           ' <<<"$event")
 
           app_match=false
-          if [ -n "$VIBE_APP_ID" ] && [ "$app_id" = "$VIBE_APP_ID" ]; then
+          if [ -n "$AI_APP_ID" ] && [ "$app_id" = "$AI_APP_ID" ]; then
             app_match=true
           fi
-          if [ -n "$VIBE_APP_SLUG" ] && [ -n "$app_slug" ] && [ "$app_slug" = "$VIBE_APP_SLUG" ]; then
+          if [ -n "$AI_APP_SLUG" ] && [ -n "$app_slug" ] && [ "$app_slug" = "$AI_APP_SLUG" ]; then
             app_match=true
           fi
 
@@ -173,9 +180,9 @@ jobs:
             echo "trigger_url=$trigger_url"
             echo "trigger_kind=$trigger_kind"
             echo "commenter=$commenter"
-            echo "trigger_body<<VIBE_EOF"
+            echo "trigger_body<<AI_EOF"
             echo "$trigger_body"
-            echo "VIBE_EOF"
+            echo "AI_EOF"
           } >> "$GITHUB_OUTPUT"
 
   address:
@@ -188,8 +195,14 @@ jobs:
       pull-requests: write
       issues: write
     env:
-      GH_TOKEN: ${{ secrets.VIBE_GH_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.AI_GH_TOKEN || secrets.GITHUB_TOKEN }}
+      LLM_PROVIDER: ${{ vars.LLM_PROVIDER || 'mistral' }}
+      LLM_MODEL: ${{ vars.LLM_MODEL || '' }}
       MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
       PR_NUMBER: ${{ needs.triage.outputs.pr_number }}
     steps:
       - name: PR details
@@ -208,8 +221,8 @@ jobs:
       - name: Warn on fork without PAT
         if: steps.pr.outputs.is_fork == 'true'
         run: |
-          if [ -z "${{ secrets.VIBE_GH_TOKEN }}" ]; then
-            echo "::warning::Fork PR and no VIBE_GH_TOKEN secret set. Checkout and push to the fork will fail. Set a PAT with repo write access as VIBE_GH_TOKEN to support fork PRs."
+          if [ -z "${{ secrets.AI_GH_TOKEN }}" ]; then
+            echo "::warning::Fork PR and no AI_GH_TOKEN secret set. Checkout and push to the fork will fail. Set a PAT with repo write access as AI_GH_TOKEN to support fork PRs."
           fi
 
       - name: Checkout PR head
@@ -217,13 +230,13 @@ jobs:
         with:
           repository: ${{ steps.pr.outputs.head_repo }}
           ref: ${{ steps.pr.outputs.head_ref }}
-          token: ${{ secrets.VIBE_GH_TOKEN || secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.AI_GH_TOKEN || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
 
       - name: Configure git author
         run: |
-          git config user.name "Mistral Vibe"
-          git config user.email "vibe@mistral.ai"
+          git config user.name "${{ vars.AI_BOT_NAME || 'AI Assistant' }}"
+          git config user.email "${{ vars.AI_BOT_EMAIL || 'ai-assistant@example.com' }}"
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
@@ -240,15 +253,20 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v8
 
-      - name: Install Vibe CLI
+      - name: Install AI agent dependencies
         run: |
-          uv tool install --python 3.13 "mistral-vibe==${VIBE_VERSION}"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          vibe --version
+          case "$LLM_PROVIDER" in
+            mistral)  uv pip install --system mistralai ;;
+            claude)   uv pip install --system anthropic ;;
+            gemini)   uv pip install --system google-generativeai ;;
+            openai)   uv pip install --system openai ;;
+            grok)     uv pip install --system openai ;;
+            *) echo "Unknown provider: $LLM_PROVIDER" >&2; exit 1 ;;
+          esac
 
       - name: Collect feedback digest
         env:
-          VIBE_TRIGGER_URL: ${{ needs.triage.outputs.trigger_url }}
+          AI_TRIGGER_URL: ${{ needs.triage.outputs.trigger_url }}
         run: bash .github/scripts/collect-pr-feedback.sh "$PR_NUMBER" .vibe/run/feedback.md
 
       - name: Write agent prompt
@@ -265,7 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "You are Mistral Vibe running headless in GitHub Actions on pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY}."
+            echo "You are an AI assistant running headless in GitHub Actions on pull request #${PR_NUMBER} in ${GITHUB_REPOSITORY}."
             echo
             echo "This run was triggered via ${TRIGGER_KIND} by @${COMMENTER}: ${TRIGGER_URL}"
             echo
@@ -286,6 +304,14 @@ jobs:
             echo "- Reply to every feedback comment, even when declining it (say why)."
             echo "- Only resolve a thread when its feedback is fully addressed and pushed."
             echo
+            echo "## Available tools"
+            echo
+            echo "- read_file(path): Read a file's contents"
+            echo "- write_file(path, content): Write content to a file"
+            echo "- bash(command): Run a bash command"
+            echo "- list_files(path): List files in a directory"
+            echo "- done(summary): Signal task completion"
+            echo
             echo "## Run context"
             echo
             echo "- pr: #${PR_NUMBER} ${PR_TITLE}"
@@ -295,26 +321,14 @@ jobs:
             echo "- tests: composer run-script test:lint and test:unit at minimum; test:integration and test:endtoend need Docker/wp-env, run them when the change touches REST behavior."
           } > .vibe/run/prompt.md
 
-      - name: Run Vibe
+      - name: Run AI agent
         run: |
-          vibe --prompt-file .vibe/run/prompt.md \
-            --auto-approve \
-            --trust \
-            --max-turns "$VIBE_MAX_TURNS" \
-            --time-limit "$VIBE_TIME_LIMIT" \
-            --max-price "$VIBE_MAX_PRICE" \
-            --output-dir .vibe/run/vibe-output
-
-      - name: Upload Vibe run output
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: vibe-feedback-pr${{ needs.triage.outputs.pr_number }}-${{ github.run_id }}
-          path: .vibe/run/vibe-output/
-          if-no-files-found: ignore
-          retention-days: 7
+          python3 .github/scripts/ai-agent.py \
+            --prompt-file .vibe/run/prompt.md \
+            --max-turns "$AI_MAX_TURNS" \
+            --time-limit "$AI_TIME_LIMIT"
 
       - name: Report failure on PR
         if: failure()
         run: |
-          gh pr comment "$PR_NUMBER" --body "The Vibe feedback run did not finish cleanly. See the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) for logs; some replies may already have been posted."
+          gh pr comment "$PR_NUMBER" --body "The AI feedback run did not finish cleanly. See the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) for logs; some replies may already have been posted."

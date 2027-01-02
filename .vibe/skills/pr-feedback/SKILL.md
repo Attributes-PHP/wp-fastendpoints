@@ -1,6 +1,6 @@
 ---
 name: pr-feedback
-description: Address pull request review feedback end to end. Load this skill when asked to handle PR feedback or review comments, when a maintainer mentions @vibe on a PR, or when running headless from the vibe-feedback GitHub workflow. Implements each suggestion or issue raised, runs the tests, commits and pushes the changes, replies to every comment with the decision taken, and resolves the threads that are addressed.
+description: Address pull request review feedback end to end. Load this skill when asked to handle PR feedback or review comments, when a maintainer mentions the configured trigger phrase on a PR, or when running headless from the AI feedback GitHub workflow. Implements each suggestion or issue raised, runs the tests, commits and pushes the changes, replies to every comment with the decision taken, and resolves the threads that are addressed.
 ---
 
 # PR feedback
@@ -36,7 +36,7 @@ Work through every piece of review feedback on the current pull request, then re
 
    Add `composer run-script test:integration` / `test:endtoend` (need Docker/wp-env) when the change touches REST behavior.
 
-3. **Commit and push.** Group the changes into logical commits with conventional messages (`fix:`, `feat:`, `test:`, `style:`, as in the repo history). If `git user.name`/`user.email` are unset, set them to `Mistral Vibe` / `vibe@mistral.ai`. Never commit `.vibe/run/` or other run artifacts. Push to the PR head branch only, never to the base branch:
+3. **Commit and push.** Group the changes into logical commits with conventional messages (`fix:`, `feat:`, `test:`, `style:`, as in the repo history). If `git user.name`/`user.email` are unset, set them to the bot identity configured in the workflow (e.g. `AI Assistant` / `ai-assistant@example.com`). Never commit `.vibe/run/` or other run artifacts. Push to the PR head branch only, never to the base branch:
 
    ```bash
    HEAD_BRANCH=$(grep -m1 '^- head_branch:' .vibe/run/feedback.md | sed 's/^- head_branch: //')

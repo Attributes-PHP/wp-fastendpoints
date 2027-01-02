@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Collect unresolved PR review feedback into a Markdown digest for the
-# pr-feedback Vibe skill (.vibe/skills/pr-feedback/SKILL.md).
+# pr-feedback skill (.vibe/skills/pr-feedback/SKILL.md).
 #
 # Usage: collect-pr-feedback.sh <pr-number> [output-file]
 # Env:
 #   GITHUB_REPOSITORY  owner/repo (falls back to the repo gh is authenticated against)
 #   GH_TOKEN           token for gh (required in CI)
-#   VIBE_TRIGGER_URL   URL of the comment that triggered the run; annotated in the digest
+#   AI_TRIGGER_URL     URL of the comment that triggered the run; annotated in the digest
 #
 # Requires: gh, jq.
 
@@ -17,7 +17,7 @@ OUTPUT="${2:-.vibe/run/feedback.md}"
 REPO="${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner -q .nameWithOwner)}"
 OWNER="${REPO%%/*}"
 NAME="${REPO##*/}"
-TRIGGER_URL="${VIBE_TRIGGER_URL:-}"
+TRIGGER_URL="${AI_TRIGGER_URL:-}"
 
 mkdir -p "$(dirname "$OUTPUT")"
 
