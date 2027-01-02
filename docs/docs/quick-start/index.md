@@ -1,5 +1,5 @@
 ---
-title: "Quick Start"
+title: "Quick start"
 ---
 
 To better exemplify the benefits of using **FastEndpoints** we are going to build an API for manipulating blog posts.
@@ -12,10 +12,10 @@ This API will be able to:
 
 Full source code can be found at **[Attributes-PHP/wp-fastendpoints-my-plugin »](https://github.com/Attributes-PHP/wp-fastendpoints-my-plugin)**
 
-## Plugin code structure 🔨
+## Plugin code structure
 
-To hold this API we are going to create a plugin called *MyPLugin* - don't forget that logic shouldn't
-be contained in a theme - with the following structure:
+To hold this API we are going to create a plugin called *MyPlugin* — don't forget that logic shouldn't
+be contained in a theme — with the following structure:
 
 ```text
 my-plugin

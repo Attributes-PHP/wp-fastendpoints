@@ -11,17 +11,17 @@ use Attributes\Wp\FastEndpoints\Router;
 $router = new Router('posts');
 ```
 
-A router is a class which allow us to attach and register endpoints.
+A router is a class which allows us to attach and register endpoints.
 
 An application can have one or multiple routers. One main benefit of using multiple routers is to group endpoints
-by same namespace and (optionally) same version. For instance, in this tutorial we are going group all sub-routers,
-into another router with a namespace and version `my-plugin/v1`
+by same namespace and (optionally) same version. For instance, in this tutorial we are going to group all sub-routers
+into another router with a namespace and version `my-plugin/v1`.
 
 ## Define the shape of the data
 
 Each endpoint might require different types of data. Thanks to [Attributes-PHP/strictify](https://github.com/Attributes-PHP/strictify)
 we can simply create our own models with the shape of the data we need and use them to validate our request payload
-via type-hinting 🤯
+via type-hinting.
 
 ```php title="Api/Models/Posts.php"
 <?php
@@ -74,8 +74,8 @@ $router->post('/', function (Post /* (1) */ $post, WP_REST_Response /* (2) */ $r
 
 1. By default, class-based type-hints will look for the data either in *[get_json_params](https://developer.wordpress.org/reference/classes/wp_rest_request/get_json_params/)* or
    *[get_body_params](https://developer.wordpress.org/reference/classes/wp_rest_request/get_body_params/)*. To change
-   this behavior see [Dependency injection]()
-2. Custom dependencies can also be injected via `$router->inject`. See [inject custom dependencies]()
+   See [Payload sources](/advanced-user-guide/dependency-injection/payload-sources) to change this behavior.
+2. Custom dependencies can be injected via `$router->inject`. See [Dependencies](/advanced-user-guide/dependency-injection/injectables).
 
 When a request is received by this endpoint the following happens:
 
@@ -85,12 +85,12 @@ When a request is received by this endpoint the following happens:
    class. By default, **for classes only**, WP-FastEndpoints will look for the data either in
    [*get_json_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_json_params/) or
    [*get_body_params*](https://developer.wordpress.org/reference/classes/wp_rest_request/get_body_params/), depending on the
-   type of request. This behaviour can be changed via attributes though, see [this page]() for more info.
+   type of request. See [Payload sources](/advanced-user-guide/dependency-injection/payload-sources) to change this.
 3. Third, the handler is called and creates a new blog post.
 
 ## Retrieve a post
 
-A great thing of dependency injection is that you only type what you need. And if you only need the ID of a post, so be it 😊
+Dependency injection lets you type only what you need. If you only need the ID of a post, type only that.
 
 ```php title="Api/Routers/Posts.php"
 <?php
@@ -111,7 +111,7 @@ $router->get('(?P<ID>[\d]+)', function (#[Positive] /* (1) */ int $ID) {
    applied to the value the handler receives. Handlers coerce by default, so the string `'10'` WordPress hands
    over for a `\d` url match reaches `int $ID` as the integer `10`
 2. [WpError](https://github.com/Attributes-PHP/wp-fastendpoints/blob/main/src/Helpers/WpError.php) is simply a subclass
-   of WP_Error which automatically set's the HTTP status code on the response data as well
+   of WP_Error which automatically sets the HTTP status code on the response data as well
 
 When a request is received, the following happens:
 
@@ -125,7 +125,7 @@ When a request is received, the following happens:
 
 ## Delete a post
 
-A common scenario while building API's is to ensure that a user has permissions to a particular resource, in this
+A common scenario while building APIs is to ensure that a user has permissions to a particular resource, in this
 case a blog post.
 
 ```php title="Api/Routers/Posts.php"
@@ -141,7 +141,7 @@ $router->delete('(?P<ID>[\d]+)', function (#[Positive] int $ID) {
     ->hasCap('delete_post', '<ID>');
 ```
 
-In this scenario, only user's with permissions to delete the specific blog post with the provided `<ID>` would be able
+In this scenario, only users with permissions to delete the specific blog post with the provided `<ID>` would be able
 to successfully trigger this endpoint.
 
 ## Everything together

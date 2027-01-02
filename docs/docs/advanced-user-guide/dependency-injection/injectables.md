@@ -2,8 +2,7 @@
 title: "Dependencies"
 ---
 
-A common scenario while creating API's is the need to share resources or logic across multiple endpoints or handlers.
-This is where *dependencies* can be useful.
+Endpoints often need to share resources or logic. Dependencies solve this.
 
 Register the dependency on the router with `inject()`, then consume it with a `#[Depends]` parameter. The registered
 value is a factory: [strictify](https://strictify.attributes-php.com/guides/dependencies/) calls it and injects the
@@ -15,21 +14,21 @@ use Attributes\Strictify\Depends;
 
 $router->inject('user', function (): WP_User {
     if (! is_user_logged_in()) {
-        return new WpError(401, "Ups! You need to login first");
+        return new WpError(401, 'You need to log in first');
     }
     return wp_get_current_user();
 });
 
 $router->get('/posts', function (#[Depends] WP_User $user) {
     // Your logic
-}));
+});
 
 $router->get('/user', function (#[Depends] WP_User $user) {
     // Your logic
 });
 ```
 
-#### Naming a dependency
+### Naming a dependency
 
 A `#[Depends]` parameter reads the dependency named after it. Use strictify's `#[Alias]` when the name you want is not
 a valid parameter name, or when the parameter is called something else:
@@ -39,16 +38,16 @@ a valid parameter name, or when the parameter is called something else:
 use Attributes\Strictify\Depends;
 use Attributes\Strictify\Fields\Alias;
 
-function hello_world() { return "Hello world!"; }
+function hello_world() { return 'Hello world!'; }
 
 $router->inject('hello_world', 'hello_world');
 
 $router->get('/hello', function (#[Depends, Alias('hello_world')] string $hello) {
     return $hello;
-}));
+});
 ```
 
-#### Building a dependency once
+### Building a dependency once
 
 The values a factory builds are kept for the whole request, permission handlers included. Add `useCache: true` to the
 points that should reuse a value built earlier in the request:
@@ -61,7 +60,7 @@ $router->inject('currentUser', fn (): WP_User => wp_get_current_user());
 
 $router->get('/posts', function (#[Depends(useCache: true)] WP_User $user) {
     // reuse the user the permission handler already built
-}))
+})
 ->permission(function (#[Depends] WP_User $currentUser) {
     return $currentUser->exists();
 });
@@ -69,7 +68,7 @@ $router->get('/posts', function (#[Depends(useCache: true)] WP_User $user) {
 
 A point without the flag builds its own value, so every consumer that wants the shared instance declares it.
 
-#### How it resolves dependencies?
+### How dependencies are resolved
 
 A factory declares the dependencies it builds from as its parameters. A parameter name is the name of another
 dependency, and marking it `#[Depends]` gets it built, so services compose. Anything else it needs it can take from the

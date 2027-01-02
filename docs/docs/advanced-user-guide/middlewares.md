@@ -2,33 +2,33 @@
 title: "Middlewares"
 ---
 
-Another cool feature of WP-FastEndpoints is the support for middlewares.
+Middlewares run code before and/or after a request is handled.
 
-Middlewares are pieces of code that can either run before and/or after a request is handled.
-
-At this stage, you might be already familiar with `returns(...)` which is a middleware.
-However, you can also create your own.
+You are likely already familiar with `returns(...)`, which is a middleware.
+You can also create your own.
 
 ```php
 <?php
-use Attributes\Wp\FastEndpoints\Contracts\Middleware;
+use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
 
 class MyCustomMiddleware extends Middleware
 {
     /**
-    * This function is triggered before the main handler runs
-    * but after checking the user permissions.
-    */
-    public function onRequest(/* (1) */)) {
-        return; /* (2) */
+     * Triggered before the main handler runs,
+     * after checking user permissions.
+     */
+    public function onRequest(): void /* (1) */
+    {
+        // Early return is supported. See the Responses page.
     }
-    
+
     /**
-    * This function is triggered after the main handler,
-    * before sending a response to the client 
-    */
-    public function onResponse(/* (3) */) {
-        return; /* (4) */
+     * Triggered after the main handler,
+     * before sending a response to the client.
+     */
+    public function onResponse(): void /* (2) */
+    {
+        // Early return is supported. See the Responses page.
     }
 }
 
@@ -38,15 +38,12 @@ $router->get('/test', function () {
 ->middleware(new MyCustomMiddleware());
 ```
 
-1. Supports all features that a regular endpoint supports
-   e.g. [dependencies](/advanced-user-guide/dependency-injection/injectables),
-   [typed request data](/advanced-user-guide/dependency-injection/request-payload)
-2. Early response return is also supported. See [Responses page](/advanced-user-guide/responses)
-3. Middlewares supports all features that a regular endpoint supports
-   e.g. [dependencies](/advanced-user-guide/dependency-injection/injectables),
-   [typed request data](/advanced-user-guide/dependency-injection/request-payload)
-4. Early response return is also supported. See [Responses page](/advanced-user-guide/responses)
+1. Supports all features that a regular endpoint supports,
+   e.g. [dependencies](/advanced-user-guide/dependency-injection/injectables) and
+   [typed request data](/advanced-user-guide/dependency-injection/request-payload).
+   Return a `WP_Error` or `WP_REST_Response` to short-circuit. See [Responses](/advanced-user-guide/responses).
+2. Same as `onRequest`.
 
 ???+ note "Tip"
-    You can create both methods in a middleware: `onRequest` and `onResponse`.
-    However, to save some CPU cycles only create the one you need [CPU emoji]
+    You can implement both `onRequest` and `onResponse`, but only create the one you need
+    to avoid unnecessary overhead.

@@ -17,7 +17,8 @@
 ## Features
 
 - Validates data via type-hints
-- Removes unwanted fields from responses 
+- Removes unwanted fields from responses
+- Generates [OpenAPI specifications](https://attributes-php.github.io/wp-fastendpoints/advanced-user-guide/openapi) from endpoint declarations
 - Middlewares support
 - No magic router. It uses WordPress [`register_rest_route`](https://developer.wordpress.org/reference/functions/register_rest_route/)
 - Able to treat plugins as dependencies via [WP-FastEndpoints Depends](https://github.com/attributes-php/wp-fastendpoints-depends)
@@ -27,6 +28,8 @@
 - PHP 8.3+
 - WordPress 6.x
 - [attributes-php/strictify](https://packagist.org/packages/Attributes-PHP/strictify)
+
+We aim to support versions that haven't reached their end-of-life.
 
 ## Installation
 

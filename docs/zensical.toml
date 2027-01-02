@@ -10,21 +10,21 @@ edit_uri = "edit/main/docs/docs/"
 
 nav = [
   { "WP-FastEndpoints" = "index.md" },
-  { "Quick Start" = [
-    { "Quick Start" = "quick-start/index.md" },
+  { "Quick start" = [
+    { "Quick start" = "quick-start/index.md" },
     { "Router" = "quick-start/router.md" },
-    { "Service Provider" = "quick-start/service-provider.md" },
+    { "Service provider" = "quick-start/service-provider.md" },
     { "Testing" = [
       { "Testing" = "quick-start/tests/index.md" },
-      { "Unit Tests" = "quick-start/tests/unit.md" },
-      { "Integration Tests" = "quick-start/tests/integration.md" },
+      { "Unit tests" = "quick-start/tests/unit.md" },
+      { "Integration tests" = "quick-start/tests/integration.md" },
     ] },
   ] },
-  { "Advanced User Guide" = [
-    { "Advanced User Guide" = "advanced-user-guide/index.md" },
-    { "Request Life Cycle" = "advanced-user-guide/request-life-cycle.md" },
-    { "Dependency Injection" = [
-      { "Dependency Injection" = "advanced-user-guide/dependency-injection/index.md" },
+  { "Advanced user guide" = [
+    { "Advanced user guide" = "advanced-user-guide/index.md" },
+    { "Request life cycle" = "advanced-user-guide/request-life-cycle.md" },
+    { "Dependency injection" = [
+      { "Dependency injection" = "advanced-user-guide/dependency-injection/index.md" },
       { "Request payload" = "advanced-user-guide/dependency-injection/request-payload.md" },
       { "Payload sources" = "advanced-user-guide/dependency-injection/payload-sources.md" },
       { "Dependencies" = "advanced-user-guide/dependency-injection/injectables.md" },

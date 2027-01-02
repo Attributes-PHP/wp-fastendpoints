@@ -2,7 +2,7 @@
 title: "Request payload"
 ---
 
-As you might be already familiar WP-FastEndpoints allows you to fetch request data via function arguments, and optionally
+As you may already be familiar with, WP-FastEndpoints allows you to fetch request data via function arguments, and optionally
 you can validate that data via type-hinting.
 
 For every option and type-hint with its expected request shape, see the complete
@@ -248,8 +248,8 @@ there are three special classes which don't follow this pattern:
 
 ### Required vs optional properties
 
-Until now, we have seen most how to specify required properties from a request payload. In case your property is optional
-you can rely on default values for that, like the following.
+So far we have seen how to specify required properties from a request payload. For optional properties,
+you can rely on default values:
 
 
 === "Required property"

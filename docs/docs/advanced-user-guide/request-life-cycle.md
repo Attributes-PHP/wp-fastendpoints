@@ -1,92 +1,96 @@
 ---
-title: "Request Life Cycle"
+title: "Request life cycle"
 ---
 
-In WP-FastEndpoints an endpoint can have multiple optional handlers attached to:
+An endpoint can have multiple optional handlers attached:
 
-1. Permission handlers via `hasCap(...)` or `permission(...)` - Used to check for user permissions
+1. Permission handlers via `hasCap(...)` or `permission(...)` — check user permissions
 2. Middlewares via `middleware(...)`
-       1. Running before the handler being called and/or
-       2. Running after the handler being called
+   1. Run before the handler is called, and/or
+   2. Run after the handler is called
 
 ## Permission handlers
 
-When a request is received the first handlers to run are the permissions handlers. Permission handlers are called
-by WordPress via [*`permission_callback`*](https://developer.wordpress.org/rest-api/extending-the-rest-api/routes-and-endpoints/#callbacks).
+When a request is received, permission handlers run first. WordPress calls them via
+[*`permission_callback`*](https://developer.wordpress.org/rest-api/extending-the-rest-api/routes-and-endpoints/#callbacks).
 
-In contrast to WordPress, you can have one or multiple permission handlers attached to the same endpoint.
+Unlike WordPress, you can attach one or multiple permission handlers to the same endpoint.
 
 ???+ note "Note"
-    In the background all permission handlers are wrapped into one callable which is later on used as the
-    `permission_callback` by the endpoint
+    All permission handlers are wrapped into one callable which is used as the
+    `permission_callback` by the endpoint.
 
-These handlers will then be called in the same order as they were attached. For instance:
+Handlers are called in the order they were attached:
 
 ```php
 <?php
-$router->get('/test', function () {return true;})
-    ->hasCap('read')              # Called first
-    ->hasCap('edit_posts')        # Called second if the first one was successful
-    ->permission('__return_true') # Called last if both the first and second were successful
+$router->get('/test', function () { return true; })
+    ->hasCap('read')              // Called first
+    ->hasCap('edit_posts')        // Called second if the first succeeded
+    ->permission('__return_true') // Called last if both succeeded
 ```
 
-Permissions can also be attached to a router. Router permission handlers run before endpoint permission handlers,
+Permissions can also be attached to a router. Router permission handlers run before endpoint permission handlers
 and are inherited by sub-routers.
 
 ```php
 <?php
-$router->permission('__return_true'); # Called before endpoint permissions
+$router->permission('__return_true'); // Called before endpoint permissions
 
-$router->get('/test', function () {return true;})
+$router->get('/test', function () { return true; })
     ->hasCap('read');
 ```
 
 ## Middlewares
 
-If all the permission handlers are successful the next set of handlers that run are the middlewares which
-implement the `onRequest` function.
+If all permission handlers succeed, middlewares implementing `onRequest` run next.
 
-Remember that a middleware can implement `onRequest` and/or `onResponse` functions. The first one, runs before
-the main endpoint handler and the later one runs after the main endpoint handler.
+A middleware can implement `onRequest` and/or `onResponse`. The former runs before
+the main endpoint handler, the latter runs after.
 
 !!! warning
-    Please bear in mind that if either a [WP_Error](https://developer.wordpress.org/reference/classes/wp_error/) or
-    a [WP_REST_Response](https://developer.wordpress.org/reference/classes/wp_rest_response/) is returned by
-    the main endpoint handler following middlewares will not run. See
-    [Responses page](/advanced-user-guide/responses) for more info.
+    If the main endpoint handler returns a [WP_Error](https://developer.wordpress.org/reference/classes/wp_error/)
+    or a [WP_REST_Response](https://developer.wordpress.org/reference/classes/wp_rest_response/),
+    subsequent middlewares will not run. See [Responses](/advanced-user-guide/responses).
 
 ### onRequest
 
-Same as with the permission handlers, middlewares are called with the same order that they were attached.
+Middlewares are called in the order they were attached.
 
 ```php
 <?php
-class OnRequestMiddleware extends \Attributes\Wp\FastEndpoints\Contracts\Middleware
+use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
+
+class OnRequestMiddleware extends Middleware
 {
-    public function onRequest(/* Type what you need */){
-        return;
+    public function onRequest(): void
+    {
+        // Type what you need
     }
 }
 
-$router->post('/test', function () {return true;})
-    ->middleware(OnRequestMiddleware())    # Called first
-    ->middleware(DoSomethingMiddleware()); # Called second
+$router->post('/test', function () { return true; })
+    ->middleware(new OnRequestMiddleware())    // Called first
+    ->middleware(new DoSomethingMiddleware()); // Called second
 ```
 
 ### onResponse
 
-Likewise, middlewares implementing `onResponse` functions will be triggered in the same order as they were attached.
+Middlewares implementing `onResponse` are triggered in the order they were attached.
 
 ```php
 <?php
-class OnResponseMiddleware extends \Attributes\Wp\FastEndpoints\Contracts\Middleware
+use Attributes\Wp\FastEndpoints\Contracts\Middlewares\Middleware;
+
+class OnResponseMiddleware extends Middleware
 {
-    public function onResponse(/* Type what you need */){
-        return;
+    public function onResponse(): void
+    {
+        // Type what you need
     }
 }
 
-$router->post('/test', function (Post $post) {return $post;})
-    ->returns(Post::class)                # Called first
-    ->middleware(OnResponseMiddleware()); # Called second
+$router->post('/test', function (Post $post) { return $post; })
+    ->returns(Post::class)                     // Called first
+    ->middleware(new OnResponseMiddleware());  // Called second
 ```
