@@ -401,7 +401,8 @@ class Router implements RouterContract
      *
      * The generated specification passes through the 'fastendpoints_openapi_spec'
      * filter, which receives the specification array and this router, so it can
-     * be complemented or overridden.
+     * be complemented or overridden. The endpoint serving the specification is
+     * left out of the specification itself and hidden from the REST API index.
      *
      * @param  string  $route  Route of the specification endpoint, relative to the router base.
      * @param  string|null  $title  Title of the specification. Defaults to the site name.
@@ -416,12 +417,16 @@ class Router implements RouterContract
         ?OpenApi $docs = null,
     ): EndpointContract {
         $specEndpoint = null;
-        $specEndpoint = $this->get($route, function () use (&$specEndpoint, $title, $version, $docs): array {
-            $spec = (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
-                ->generate($this, $specEndpoint, $docs);
+        $specEndpoint = $this->get(
+            $route,
+            function () use (&$specEndpoint, $title, $version, $docs): array {
+                $spec = (new SpecGenerator($title ?? get_bloginfo('name'), $version ?? '1.0.0'))
+                    ->generate($this, $specEndpoint, $docs);
 
-            return apply_filters('fastendpoints_openapi_spec', $spec, $this);
-        });
+                return apply_filters('fastendpoints_openapi_spec', $spec, $this);
+            },
+            ['show_in_index' => false],
+        );
 
         return $specEndpoint;
     }

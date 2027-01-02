@@ -577,3 +577,24 @@ test('Inject with sub-routers', function () {
     expect(Helpers::getNonPublicClassProperty($router, 'definitions'))
         ->toBe(['test' => $returnNull]);
 })->group('router', 'inject');
+
+// OpenAPI
+
+test('OpenAPI spec endpoint is hidden from the REST API index', function () {
+    $registered = [];
+    Functions\when('register_rest_route')->alias(function ($namespace, $route, $args) use (&$registered): bool {
+        $registered[$route] = $args;
+
+        return true;
+    });
+
+    $router = new Router('api', 'v1');
+    $router->get('ping', '__return_true');
+    $router->openapi();
+    $router->registerEndpoints();
+
+    expect($registered['/openapi.json']['show_in_index'])
+        ->toBeFalse()
+        ->and($registered['/ping'])
+        ->not->toHaveKey('show_in_index');
+})->group('router', 'openapi');
