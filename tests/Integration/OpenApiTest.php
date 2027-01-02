@@ -13,44 +13,22 @@ declare(strict_types=1);
 namespace Attributes\Wp\FastEndpoints\Tests\Integration;
 
 use Attributes\Wp\FastEndpoints\Router;
+use Attributes\Wp\FastEndpoints\Testing\TestCase;
 use Attributes\Wp\FastEndpoints\Tests\Helpers\Helpers;
-use WP_REST_Request;
-use WP_REST_Server;
 
 use function add_filter;
+use function Attributes\Wp\FastEndpoints\Testing\rest;
 use function defined;
 use function remove_filter;
 
-/*
- * We need to provide the base test class to every integration test.
- * This will enable us to use all the WordPress test goodies, such as
- * factories and proper test cleanup.
- */
 uses(TestCase::class);
 
 beforeEach(function () {
-    parent::setUp();
+    rest()->register(Helpers::getRouter('OpenApiRouter.php'));
 
-    // Set up a REST server instance.
-    global $wp_rest_server;
-
-    $this->server = $wp_rest_server = new WP_REST_Server;
-    $router = Helpers::getRouter('OpenApiRouter.php');
-    $router->register();
-    do_action('rest_api_init', $this->server);
-
-    $response = $this->server->dispatch(
-        new WP_REST_Request('GET', '/openapi/v1/openapi.json'),
-    );
-    expect($response->get_status())->toBe(200);
-    $this->spec = $response->get_data();
-});
-
-afterEach(function () {
-    global $wp_rest_server;
-    $wp_rest_server = null;
-
-    parent::tearDown();
+    $response = rest()->get('/openapi/v1/openapi.json');
+    $response->assertOk();
+    $this->spec = $response->json();
 });
 
 test('Spec meta and info', function () {
@@ -91,7 +69,7 @@ test('Spec endpoint excludes itself', function () {
 })->group('openapi');
 
 test('Spec endpoint is hidden from the REST API index', function () {
-    $index = $this->server->dispatch(new WP_REST_Request('GET', '/'))->get_data();
+    $index = rest()->get('/')->json();
 
     expect($index['routes'])
         ->toHaveKey('/openapi/v1/scalars')
@@ -110,7 +88,7 @@ test('The fastendpoints_openapi_spec filter complements and overrides the served
     };
     add_filter('fastendpoints_openapi_spec', $callback, 10, 2);
 
-    $spec = $this->server->dispatch(new WP_REST_Request('GET', '/openapi/v1/openapi.json'))->get_data();
+    $spec = rest()->get('/openapi/v1/openapi.json')->json();
 
     remove_filter('fastendpoints_openapi_spec', $callback);
 
